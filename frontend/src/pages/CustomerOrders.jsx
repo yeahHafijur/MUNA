@@ -61,50 +61,44 @@ const OrderSkeleton = () => (
 );
 
 const CustomerOrders = () => {
-    const { token } = useAuth();
+    const { user } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [expandedOrderId, setExpandedOrderId] = useState(null);
     const [selectedDate, setSelectedDate] = useState('');
+    const [status, setStatus] = useState('all');
+    const [page, setPage] = useState(1);
+    const [cancellingId, setCancellingId] = useState(null);
 
-    // 🚀 ZERO LATENCY FETCHING
-    const { data: orders = [], isLoading } = useQuery({
-        queryKey: ['customer-orders'],
-        queryFn: async () => {
-            const res = await fetch('/api/orders/customer', { credentials: 'include',   });
-            if (!res.ok) throw new Error("Failed to fetch");
-            const data = await res.json();
-            return data.orders || (Array.isArray(data) ? data : []);
-        },
-        enabled: true
+    const { data, isLoading, isError, refetch } = useQuery({
+        queryKey: ['customer-orders', user?._id, status, selectedDate, page],
+        enabled: !!user,
+        refetchInterval: 30000,
+        queryFn: async ({ signal }) => {
+            const params = new URLSearchParams({ status, page: String(page), limit: '20' });
+            if (selectedDate) params.set('date', selectedDate);
+            const res = await fetch(`/api/orders/customer?${params}`, { credentials: 'include', signal });
+            if (!res.ok) throw new Error('Failed to fetch orders');
+            return res.json();
+        }
     });
-
-    const filteredOrders = selectedDate 
-        ? orders.filter(o => o.createdAt && o.createdAt.startsWith(selectedDate))
-        : orders;
-
-    const handleCancelOrder = async (orderId) => {
-        // Native feel confirmation
-        if (!window.confirm("Cancel this order?")) return;
-
-        if (navigator.vibrate) navigator.vibrate(50);
-        const loadingToast = toast.loading("Cancelling order...");
-
+    const filteredOrders = Array.isArray(data) ? data : data?.orders || [];
+    const pagination = data?.pagination;
+    const handleCancelOrder = async orderId => {
+        if (cancellingId || !window.confirm('Cancel this order?')) return;
+        setCancellingId(orderId);
+        const loadingToast = toast.loading('Cancelling order...');
         try {
-            const res = await fetch(`/api/orders/${orderId}/cancel`, {
-                method: 'PUT'
-            });
-            if (res.ok) {
-                toast.update(loadingToast, { render: "Order cancelled successfully", type: "success", isLoading: false, autoClose: 3000 });
-                // Instantly update cache UI
-                queryClient.setQueryData(['customer-orders'], old =>
-                    old.map(o => o._id === orderId ? { ...o, status: 'cancelled' } : o)
-                );
-            } else {
-                toast.update(loadingToast, { render: "Failed to cancel order", type: "error", isLoading: false, autoClose: 3000 });
-            }
+            const res = await fetch(`/api/orders/${orderId}/cancel`, { method: 'PUT', credentials: 'include' });
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.message || 'Failed to cancel order');
+            await queryClient.invalidateQueries({ queryKey: ['customer-orders'] });
+            await queryClient.invalidateQueries({ queryKey: ['activeOrder'] });
+            toast.update(loadingToast, { render: 'Order cancelled successfully', type: 'success', isLoading: false, autoClose: 3000 });
         } catch (error) {
-            toast.update(loadingToast, { render: "Network error", type: "error", isLoading: false, autoClose: 3000 });
+            toast.update(loadingToast, { render: error.message, type: 'error', isLoading: false, autoClose: 3000 });
+        } finally {
+            setCancellingId(null);
         }
     };
 
@@ -134,7 +128,7 @@ const CustomerOrders = () => {
                         <div className="flex items-center gap-2">
                             {selectedDate && (
                                 <button 
-                                    onClick={() => setSelectedDate('')}
+                                    onClick={() => { setSelectedDate(''); setPage(1); }}
                                     className="text-[10px] font-black text-rose-500 bg-rose-50 px-2 py-1.5 rounded-md uppercase tracking-wider active:scale-95 transition-transform"
                                 >
                                     Clear
@@ -143,7 +137,7 @@ const CustomerOrders = () => {
                             <input 
                                 type="date" 
                                 value={selectedDate}
-                                onChange={(e) => setSelectedDate(e.target.value)}
+                                onChange={(e) => { setSelectedDate(e.target.value); setPage(1); }}
                                 max={new Date().toISOString().split('T')[0]}
                                 className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 min-w-[110px]"
                             />
@@ -151,7 +145,27 @@ const CustomerOrders = () => {
                     </div>
                 </div>
 
-                {isLoading ? (
+                <div className="px-4 mb-4">
+                    <label className="text-sm font-bold text-slate-700">
+                        Status
+                        <select aria-label="Filter order status" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }} className="ml-3 bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                            <option value="all">All orders</option>
+                            <option value="active">In progress</option>
+                            <option value="delivered">Delivered</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </label>
+                </div>
+                {!user ? (
+                    <div className="p-8 text-center">
+                        <button className="btn-primary btn-lg" onClick={() => navigate('/login')}>Sign in to view orders</button>
+                    </div>
+                ) : isError ? (
+                    <div role="alert" className="p-8 text-center">
+                        <p className="text-sm text-slate-500 mb-4">Couldn't load orders.</p>
+                        <button className="btn-primary btn-md" onClick={() => refetch()}>Try again</button>
+                    </div>
+                ) : isLoading ? (
                     <OrderSkeleton />
                 ) : filteredOrders.length === 0 ? (
                     <div className="text-center py-16 bg-white rounded-3xl border border-slate-100 shadow-[0_4px_20px_rgb(0,0,0,0.02)] mx-4 mt-2">
@@ -270,10 +284,11 @@ const CustomerOrders = () => {
                                         {order.status === 'pending' && (
                                             <div className="mt-4 pt-4 border-t border-slate-100 border-dashed">
                                                 <button
+                                                    disabled={!!cancellingId}
                                                     onClick={(e) => { e.stopPropagation(); handleCancelOrder(order._id); }}
                                                     className="w-full py-3 bg-rose-50 text-rose-600 rounded-xl text-[13px] font-black border border-rose-100 active:scale-[0.98] transition-transform"
                                                 >
-                                                    Cancel Order
+                                                    {cancellingId === order._id ? "Cancelling..." : "Cancel Order"}
                                                 </button>
                                                 <span className="block text-[10px] font-semibold text-slate-400 text-center mt-2">
                                                     Orders can only be cancelled before they are accepted by the store.
@@ -286,6 +301,13 @@ const CustomerOrders = () => {
                             );
                         })}
                     </div>
+                )}
+                {pagination?.pages > 1 && (
+                    <nav aria-label="Order pages" className="flex items-center justify-center gap-4 p-4">
+                        <button disabled={page <= 1 || isLoading} className="btn-outline btn-sm" onClick={() => setPage(value => value - 1)}>Previous</button>
+                        <span className="text-xs font-bold text-slate-600">Page {page} of {pagination.pages}</span>
+                        <button disabled={page >= pagination.pages || isLoading} className="btn-outline btn-sm" onClick={() => setPage(value => value + 1)}>Next</button>
+                    </nav>
                 )}
             </div>
         </div>

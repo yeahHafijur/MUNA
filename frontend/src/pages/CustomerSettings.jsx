@@ -41,7 +41,7 @@ const SettingRow = ({ icon, title, subtitle, onClick, rightText, isDanger, badge
 );
 
 const CustomerSettings = () => {
-    const { user, token, logout, login } = useAuth();
+    const { user, token, logout, updateUser } = useAuth();
     const navigate = useNavigate();
 
     const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -82,7 +82,7 @@ const CustomerSettings = () => {
             } else {
                 toast.error("Failed to delete account");
             }
-        } catch (error) {
+        } catch {
             toast.error("Error deleting account");
         }
     };
@@ -95,10 +95,10 @@ const CustomerSettings = () => {
             });
             const data = await res.json();
             if (res.ok) {
-                login({ ...user, savedLocations: data.savedLocations }, token);
+                updateUser({ ...user, savedLocations: data.savedLocations });
                 toast.success("Location deleted");
             }
-        } catch (error) { toast.error("Error deleting location"); }
+        } catch { toast.error("Error deleting location"); }
     };
 
     const handleSaveNewAddress = async () => {
@@ -122,7 +122,7 @@ const CustomerSettings = () => {
                     });
                     const data = await res.json();
                     if (res.ok) {
-                        login({ ...user, savedLocations: data.savedLocations }, token);
+                        updateUser({ ...user, savedLocations: data.savedLocations });
                         toast.success("Address saved successfully!");
                         setIsAddAddressModalOpen(false);
                         setNewAddressText('');
@@ -159,7 +159,7 @@ const CustomerSettings = () => {
             } else {
                 toast.warning("Please allow notifications in browser settings.");
             }
-        } catch (err) {
+        } catch {
             toast.error("Failed to enable notifications.");
         }
     };
@@ -184,13 +184,13 @@ const CustomerSettings = () => {
             });
             const data = await res.json();
             if (res.ok) {
-                login({ ...user, name: data.user.name, phone: data.user.phone }, token);
+                updateUser({ ...user, name: data.user.name, phone: data.user.phone });
                 toast.success("Profile updated!");
                 setIsEditingProfile(false);
             } else {
                 toast.error(data.message || "Failed to update profile");
             }
-        } catch (error) {
+        } catch {
             toast.error("Server error updating profile");
         } finally {
             setIsUpdating(false);
@@ -226,7 +226,7 @@ const CustomerSettings = () => {
                 <div>
                     <h3 className="px-2 text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">App Settings</h3>
                     <div className="bg-white rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.02)] border border-slate-100 overflow-hidden">
-                        <SettingRow icon={<IconBell />} title="Notifications" subtitle="Order alerts & offers" badge={Notification.permission === 'granted' ? 'Enabled' : 'Off'} onClick={handleEnableNotifications} isLast={true} />
+                        <SettingRow icon={<IconBell />} title="Notifications" subtitle="Order alerts & offers" badge={typeof Notification !== 'undefined' && Notification.permission === 'granted' ? 'Enabled' : 'Off'} onClick={handleEnableNotifications} isLast={true} />
                     </div>
                 </div>
 

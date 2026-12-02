@@ -8,6 +8,7 @@ const CartLocation = ({
     distance,
     deliveryFee,
     showSavePrompt,
+    setShowSavePrompt,
     locationName,
     setLocationName,
     savingLocation,
@@ -71,7 +72,7 @@ const CartLocation = ({
                     <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3 animate-fade-in mt-3">
                         <div className="text-[11px] font-bold text-emerald-800 mb-2 flex items-center justify-between">
                             Save this location for faster checkout next time!
-                            <button onClick={() => setShowSavePrompt(false)} className="text-emerald-600 hover:text-emerald-900 font-bold">×</button>
+                            <button aria-label="Dismiss save location" onClick={() => setShowSavePrompt(false)} className="text-emerald-600 hover:text-emerald-900 font-bold">×</button>
                         </div>
                         <div className="flex gap-2">
                             <input

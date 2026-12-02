@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { MapPinIcon, BellAlertIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { lockBodyScroll } from '../utils/modalScrollLock';
 
 const PermissionPrompter = () => {
   const [showPrompt, setShowPrompt] = useState(false);
   const [step, setStep] = useState(0); // 0: init, 1: asking, 2: done
+  const dialogRef = useRef(null);
+  const titleId = useId();
+  const descriptionId = useId();
 
   useEffect(() => {
     // Check if we already prompted the user
@@ -16,6 +20,18 @@ const PermissionPrompter = () => {
       return () => clearTimeout(timer);
     }
   }, []);
+
+  useEffect(() => {
+    if (!showPrompt) return;
+    const dialog = dialogRef.current;
+    // The native top layer sits above fixed pages and makes the background inert.
+    dialog.showModal();
+    const unlock = lockBodyScroll();
+    return () => {
+      dialog.close();
+      unlock();
+    };
+  }, [showPrompt]);
 
   const handleAllowAccess = async () => {
     setStep(1);
@@ -51,7 +67,7 @@ const PermissionPrompter = () => {
       if ('geolocation' in navigator) {
         await new Promise((resolve) => {
           navigator.geolocation.getCurrentPosition(
-            (pos) => {
+            () => {
               console.log('[PermissionPrompter] Location granted');
               resolve();
             },
@@ -84,12 +100,20 @@ const PermissionPrompter = () => {
   if (!showPrompt) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-300">
-      <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl relative animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-500">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      onCancel={event => { event.preventDefault(); handleDismiss(); }}
+      className="muna-dialog permission-dialog bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl relative"
+    >
         
         {/* Close Button */}
         <button 
+          type="button"
           onClick={handleDismiss}
+          aria-label="Dismiss access prompt"
+          title="Dismiss access prompt"
           className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 bg-gray-50 rounded-full p-2 transition-colors"
         >
           <XMarkIcon className="w-5 h-5" />
@@ -105,20 +129,21 @@ const PermissionPrompter = () => {
             </div>
           </div>
 
-          <h2 className="text-2xl font-bold text-gray-900 mb-2 font-display">
+          <h2 id={titleId} className="text-2xl font-bold text-gray-900 mb-2 font-display">
             Better Experience
           </h2>
-          <p className="text-gray-500 text-sm mb-8 px-2 leading-relaxed">
-            To provide you with lightning-fast local deliveries and real-time order updates, MUNA needs your location and notification access.
+          <p id={descriptionId} className="text-gray-500 text-sm mb-8 px-2 leading-relaxed">
+            Allow location to find stores near you, and notifications to keep up with your orders. You can change these permissions in your browser settings.
           </p>
 
           <div className="w-full space-y-3">
             <button
+              type="button"
               onClick={handleAllowAccess}
               disabled={step !== 0}
               className={`w-full py-4 px-6 rounded-2xl font-semibold text-white transition-all shadow-lg ${
                 step === 0 
-                  ? 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/30 active:scale-[0.98]' 
+                  ? 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/30 active:scale-[0.98]'
                   : 'bg-green-500 shadow-green-500/30 cursor-not-allowed'
               }`}
             >
@@ -126,6 +151,7 @@ const PermissionPrompter = () => {
             </button>
             
             <button
+              type="button"
               onClick={handleDismiss}
               className="w-full py-3 px-6 rounded-2xl font-medium text-gray-500 hover:bg-gray-50 transition-colors"
             >
@@ -133,8 +159,7 @@ const PermissionPrompter = () => {
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 };
 

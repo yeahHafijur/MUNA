@@ -1,9 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { optimizeImage } from '../utils/imageUtils';
-import ProductCard from '../components/ProductCard';
 import ShopHeader from '../components/shop/ShopHeader';
 import ShopHero from '../components/shop/ShopHero';
 import ShopSearch from '../components/shop/ShopSearch';
@@ -12,21 +11,6 @@ import ShopProductList from '../components/shop/ShopProductList';
 import './ShopDetail.css';
 
 /* ─── Icon Components ─── */
-const IcoBack = () => (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-    </svg>
-);
-const IcoSearch = () => (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-    </svg>
-);
-const IcoCart = () => (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-    </svg>
-);
 const IcoArrow = () => (
     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
@@ -41,14 +25,13 @@ const IcoArrow = () => (
 const ShopDetail = () => {
     const { id } = useParams();
     const navigate = useNavigate();
-    const { addToCart, overrideAndReplaceCart, cartItems, getTotal, updateQuantity } = useCart();
+    const { addToCart, overrideAndReplaceCart, cartItems, updateQuantity } = useCart();
 
     const [selectedCategory, setSelectedCategory] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [replacePrompt, setReplacePrompt] = useState(null); // stores the product if replace cart modal should be shown
 
     const totalCartItems = cartItems.reduce((s, i) => s + i.quantity, 0);
-    const cartTotal = getTotal();
 
     /* ── Fetch data with React Query ── */
     const { data: shop, isLoading: shopLoading } = useQuery({
@@ -61,14 +44,14 @@ const ShopDetail = () => {
         queryFn: () => fetch(`/api/products/${id}`, { credentials: 'include' }).then(r => r.json()),
     });
     // Ensure products is an array
-    const products = Array.isArray(productsData) ? productsData : [];
+    const products = useMemo(() => Array.isArray(productsData) ? productsData : [], [productsData]);
 
     const { data: categoriesData = [], isLoading: categoriesLoading } = useQuery({
         queryKey: ['categories', id],
         queryFn: () => fetch(`/api/categories/${id}`, { credentials: 'include' }).then(r => r.json()),
     });
     // Ensure categoriesList is an array
-    const categoriesList = Array.isArray(categoriesData) ? categoriesData : [];
+    const categoriesList = useMemo(() => Array.isArray(categoriesData) ? categoriesData : [], [categoriesData]);
 
     const loading = shopLoading || productsLoading || categoriesLoading;
 
@@ -108,7 +91,7 @@ const ShopDetail = () => {
             return true;
         }).sort((a, b) => {
             if (a.inStock === b.inStock) return 0;
-            return a.inStock ? 1 : -1;
+            return a.inStock ? -1 : 1;
         });
     }, [products, selectedCategory, searchQuery]);
 
@@ -196,7 +179,7 @@ const ShopDetail = () => {
                                     >
                                         All <span className="sd-chip-count">({products.length})</span>
                                     </button>
-                                    {categories.map((cat, idx) => {
+                                    {categories.map((cat) => {
                                         const customImg = getCatImage(cat);
                                         return (
                                             <button

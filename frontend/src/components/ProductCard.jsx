@@ -13,12 +13,11 @@ const ProductCard = ({
     quantity = 0,
     onIncrement,
     onDecrement,
-    discount = "15%",
-    deliveryTime = "10 MINS"
 }) => {
-    // Generate a random original price for UI purposes if not provided by backend
     const currentPrice = product.price || 0;
-    const originalPrice = Math.floor(currentPrice * 1.15); // 15% more
+    const originalPrice = Number(product.mrp) > currentPrice ? Number(product.mrp) : null;
+    const discount = originalPrice ? Math.round((1 - currentPrice / originalPrice) * 100) + '%' : null;
+    const deliveryTime = product.deliveryTime;
 
     const isOutOfStock = product.inStock === false || product.shopIsOpen === false;
 
@@ -39,7 +38,7 @@ const ProductCard = ({
             {/* ── IMAGE WRAPPER ── */}
             <div className="w-full aspect-[4/5] rounded-xl bg-[#F8F9FA] mb-2 p-3 flex flex-col relative overflow-hidden">
                 {product.image ? (
-                    <img src={optimizeImage(product.image, 300)} alt={product.name} className="w-full h-full object-contain mix-blend-multiply drop-shadow-sm" />
+                    <img src={optimizeImage(product.image, 300)} alt={product.name} loading="lazy" decoding="async" className="w-full h-full object-contain mix-blend-multiply drop-shadow-sm" />
                 ) : (
                     <div className="w-full h-full flex items-center justify-center bg-slate-50 text-slate-200">
                         <svg fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-10 h-10"><path strokeLinecap="round" strokeLinejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" /></svg>
@@ -50,17 +49,17 @@ const ProductCard = ({
                 {isOutOfStock && (
                     <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] flex items-center justify-center z-20">
                         <span className="bg-slate-800 text-white text-[9px] font-black px-2 py-1 rounded shadow-sm uppercase tracking-wider">
-                            {!product.shopIsOpen ? 'Shop Closed' : 'Out of Stock'}
+                            {product.shopIsOpen === false ? 'Shop Closed' : 'Out of Stock'}
                         </span>
                     </div>
                 )}
             </div>
 
             {/* ── TIME BADGE ── */}
-            <div className="flex items-center gap-1 bg-slate-50 border border-slate-100 w-fit px-1.5 py-0.5 rounded-[4px] mb-1.5">
+            {deliveryTime && <div className="flex items-center gap-1 bg-slate-50 border border-slate-100 w-fit px-1.5 py-0.5 rounded-[4px] mb-1.5">
                 <IcoTime />
                 <span className="text-[9px] font-black text-slate-700 tracking-tight">{deliveryTime}</span>
-            </div>
+            </div>}
 
             {/* ── TITLE ── */}
             <h4 className="text-[13px] font-bold text-slate-900 line-clamp-2 leading-tight mb-1 tracking-tight min-h-[30px]">
@@ -76,7 +75,7 @@ const ProductCard = ({
             <div className="mt-auto flex items-end justify-between pt-1">
                 <div className="flex flex-col">
                     <span className="text-[14px] font-black text-slate-900 leading-none mb-0.5">₹{currentPrice}</span>
-                    <span className="text-[11px] font-semibold text-slate-400 line-through leading-none">₹{originalPrice}</span>
+                    {originalPrice && <span className="text-[11px] font-semibold text-slate-400 line-through leading-none">₹{originalPrice}</span>}
                 </div>
 
                 <div onClick={(e) => e.stopPropagation()}>
@@ -84,6 +83,7 @@ const ProductCard = ({
                         <div className="flex items-center justify-between bg-emerald-700 text-white rounded-[8px] h-8 w-[72px] px-1 shadow-sm">
                             <button 
                                 onClick={onDecrement}
+                                aria-label="Decrease quantity"
                                 className="w-7 h-full flex items-center justify-center text-lg font-bold active:scale-90"
                             >
                                 −
@@ -91,6 +91,8 @@ const ProductCard = ({
                             <span className="text-[13px] font-bold">{quantity}</span>
                             <button 
                                 onClick={onIncrement}
+                                aria-label="Increase quantity"
+                                disabled={isOutOfStock}
                                 className="w-7 h-full flex items-center justify-center text-lg font-bold active:scale-90"
                             >
                                 +
@@ -99,6 +101,7 @@ const ProductCard = ({
                     ) : (
                         <button 
                             onClick={onAddClick}
+                            aria-label={`Add ${product.name}`}
                             disabled={isOutOfStock}
                             className={`h-8 px-4 rounded-[8px] border font-black text-[12px] flex items-center justify-center transition-all
                             ${isOutOfStock 

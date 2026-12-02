@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, TextInput, Modal } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, ShoppingBag, MessageSquare } from 'lucide-react-native';
@@ -23,24 +23,38 @@ export default function CartScreen() {
     const [showPhoneModal, setShowPhoneModal] = useState(false);
     const [phoneNumber, setPhoneNumber] = useState('');
     const [savingPhone, setSavingPhone] = useState(false);
+    const [quoteShopId, setQuoteShopId] = useState<string | null>(null);
+    const [quoting, setQuoting] = useState(false);
+    const quoteVersion = useRef(0);
+    const submitting = useRef(false);
+    const orderRequest = useRef<{ fingerprint: string; key: string } | null>(null);
+    const currentUser = useRef(user);
+    currentUser.current = user;
 
-    const locationReady = gpsLocation && deliveryFee !== null;
+    const locationReady = gpsLocation && deliveryFee !== null && quoteShopId === cartShopId && !quoting;
 
     const handleLocationDetermined = async (addr: any) => {
+        const version = ++quoteVersion.current;
+        setQuoting(true);
+        setDeliveryFee(null);
+        setQuoteShopId(null);
         setGpsLocation({ lat: addr.lat, lng: addr.lng, text: addr.address });
         try {
             const res = await api.post(`/api/shops/${cartShopId}/calculate-delivery`, { lat: addr.lat, lng: addr.lng });
+            if (version !== quoteVersion.current) return;
             setDeliveryFee(res.data.deliveryFee);
+            setQuoteShopId(cartShopId);
             setDistance(res.data.distance);
         } catch (err: any) {
+            if (version !== quoteVersion.current) return;
             Alert.alert('Error', err.response?.data?.message || 'Could not calculate delivery fee');
             setGpsLocation(null);
-        }
+        } finally { if (version === quoteVersion.current) setQuoting(false); }
     };
 
     const handleCheckout = async () => {
-        if (loading) return; // Prevent double-tap
-        if (!user) {
+        if (submitting.current) return;
+        if (!currentUser.current) {
             Alert.alert('Login Required', 'Please login to place an order.', [
                 { text: 'Login', onPress: () => router.push('/login') },
                 { text: 'Cancel', style: 'cancel' }
@@ -53,11 +67,12 @@ export default function CartScreen() {
         }
 
         // Check for phone number for first-time buyers
-        if (!user.phone) {
+        if (!currentUser.current.phone) {
             setShowPhoneModal(true);
             return;
         }
 
+        submitting.current = true;
         setLoading(true);
         try {
             const finalTotal = getTotal() + (deliveryFee || 0);
@@ -83,7 +98,11 @@ export default function CartScreen() {
                 paymentMethod: 'cash'
             };
 
-            const res = await api.post('/api/orders', orderData);
+            const fingerprint = JSON.stringify(orderData);
+            if (orderRequest.current?.fingerprint !== fingerprint) orderRequest.current = {
+                fingerprint, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
+            };
+            await api.post('/api/orders', orderData, { headers: { 'Idempotency-Key': orderRequest.current.key } });
             
             clearCart();
             Alert.alert('Order Placed!', 'Your order has been placed successfully.', [
@@ -92,6 +111,7 @@ export default function CartScreen() {
         } catch (err: any) {
             Alert.alert('Checkout Error', err.response?.data?.message || 'Something went wrong');
         } finally {
+            submitting.current = false;
             setLoading(false);
         }
     };

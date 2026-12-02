@@ -1,30 +1,16 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import './SplashScreen.css';
 
 const SplashScreen = ({ onFinish }) => {
     const [fadeOut, setFadeOut] = useState(false);
     useEffect(() => {
-        const timer = setTimeout(() => {
-            handleFinish();
-        }, 2800); // 2.8 seconds total duration before fade out starts
-        return () => clearTimeout(timer);
-    }, []);
-
-    const handleFinish = () => {
-        setFadeOut(true);
-        setTimeout(() => {
-            onFinish();
-        }, 500);
-    };
-
-    // Fallback timer in case video fails to load or gets stuck
-    useEffect(() => {
-        const fallbackTimer = setTimeout(() => {
-            handleFinish();
-        }, 5000); // max 5 seconds
-        
-        return () => clearTimeout(fallbackTimer);
-    }, []);
+        const fadeTimer = setTimeout(() => setFadeOut(true), 2800);
+        const finishTimer = setTimeout(onFinish, 3300);
+        return () => {
+            clearTimeout(fadeTimer);
+            clearTimeout(finishTimer);
+        };
+    }, [onFinish]);
 
     return (
         <div className={`fixed inset-0 z-[9999] bg-[#fdfaf3] flex items-center justify-center overflow-hidden transition-opacity duration-700 ${fadeOut ? 'opacity-0' : 'opacity-100'}`}>

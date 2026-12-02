@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { haversine } from '../utils/homeUtils.js';
+import { haversine, storeCategory } from '../utils/homeUtils.js';
 import StoreListing from '../components/home/StoreListing';
 import PageHeader from '../components/ui/PageHeader';
 
@@ -16,17 +16,17 @@ const AllStores = () => {
     const [searchQuery, setSearchQuery] = useState('');
 
     /* ── Fetch Data ── */
-    const { data: shopsData = [], isLoading: loading } = useQuery({
+    const { data: shopsData = [], isLoading: loading, isError, refetch } = useQuery({
         queryKey: ['shops', userLocation?.lat, userLocation?.lng],
         queryFn: () => {
             let url = '/api/shops';
-            if (userLocation?.lat && userLocation?.lng) {
+            if (Number.isFinite(userLocation?.lat) && Number.isFinite(userLocation?.lng)) {
                 url += `?lat=${userLocation.lat}&lng=${userLocation.lng}`;
             }
-            return fetch(url, { credentials: 'include' }).then(r => r.json());
+            return fetch(url, { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load stores'); return r.json(); });
         },
     });
-    const shops = Array.isArray(shopsData) ? shopsData : [];
+    const shops = useMemo(() => Array.isArray(shopsData) ? shopsData : [], [shopsData]);
 
     /* ── Geolocation ── */
     useEffect(() => {
@@ -40,7 +40,7 @@ const AllStores = () => {
 
     /* ── Derived Data ── */
     const categories = useMemo(() => {
-        const set = new Set(shops.map(s => s.category || 'Grocery'));
+        const set = new Set(shops.map(s => storeCategory(s.category)));
         return ['All', ...Array.from(set).sort()];
     }, [shops]);
 
@@ -61,7 +61,7 @@ const AllStores = () => {
         }
 
         if (activeCategory !== 'All') {
-            list = list.filter(s => (s.category || 'Grocery') === activeCategory);
+            list = list.filter(s => storeCategory(s.category) === activeCategory);
         }
 
         if (searchQuery) {
@@ -117,6 +117,8 @@ const AllStores = () => {
                 <StoreListing
                     sortedShops={sortedShops}
                     loading={loading}
+                    error={isError}
+                    onRetry={refetch}
                     activeCategory={activeCategory}
                     setActiveCategory={setActiveCategory}
                     limit={undefined}

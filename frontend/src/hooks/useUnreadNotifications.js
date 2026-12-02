@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 
 export const useUnreadNotifications = () => {
-    const { token, user } = useAuth();
+    const { user } = useAuth();
 
     return useQuery({
         queryKey: ['unreadCount'],
@@ -15,6 +15,6 @@ export const useUnreadNotifications = () => {
             return data.count || 0;
         },
         enabled:  !!user,
-        refetchInterval: 30000, // Fallback background fetch
+        refetchInterval: 60000, // Push updates the badge; polling catches missed events.
     });
 };

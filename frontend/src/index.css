@@ -1,5 +1,29 @@
 @import "tailwindcss";
 
+/* Keep dialogs above fixed screens without changing the original theme. */
+.muna-dialog {
+    border: 0;
+    margin: auto;
+    width: calc(100% - 32px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+}
+
+.muna-dialog::backdrop {
+    background: rgb(15 23 42 / 0.4);
+    backdrop-filter: blur(4px);
+}
+
+@media (max-width: 639px) {
+    .muna-dialog.sheet-dialog {
+        width: 100%;
+        margin-bottom: 0;
+    }
+    .muna-dialog.permission-dialog {
+        margin-bottom: 16px;
+    }
+}
+
 @theme {
     /* ── MUNA Brand Palette (amber-primary, emerald-success) ── */
     --color-brand-50: #fffbeb;

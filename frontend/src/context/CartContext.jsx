@@ -1,4 +1,4 @@
-import { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import { createContext, useState, useContext, useEffect } from 'react';
 import { toast } from 'react-toastify';
 
 const CartContext = createContext();

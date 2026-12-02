@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { optimizeImage } from '../../utils/imageUtils';
 import { IcoTimer, IcoStar } from './HomeIcons';
 
-const StoreListing = ({ sortedShops, loading, activeCategory, setActiveCategory, limit, showViewAll }) => {
+const StoreListing = ({ sortedShops, loading, error, onRetry, activeCategory, setActiveCategory, limit, showViewAll }) => {
     const displayShops = limit ? sortedShops.slice(0, limit) : sortedShops;
 
     return (
@@ -18,7 +18,7 @@ const StoreListing = ({ sortedShops, loading, activeCategory, setActiveCategory,
                         </h3>
                     </div>
                     <p className="text-[11px] font-bold text-slate-400 mt-1.5 pl-4">
-                        {sortedShops.length} {sortedShops.length === 1 ? 'store' : 'stores'} available near you
+                        {error ? 'Store service unavailable' : <>{sortedShops.length} {sortedShops.length === 1 ? 'store' : 'stores'} available near you</>}
                     </p>
                 </div>
                 {activeCategory !== 'All' && (
@@ -39,6 +39,11 @@ const StoreListing = ({ sortedShops, loading, activeCategory, setActiveCategory,
                             </div>
                         </div>
                     ))
+                ) : error ? (
+                    <div role="alert" className="bg-white rounded-2xl border border-slate-100 p-6 text-center">
+                        <p className="text-sm text-slate-500 mb-4">Couldn't connect to nearby stores.</p>
+                        <button className="btn-primary btn-md" onClick={onRetry}>Try again</button>
+                    </div>
                 ) : sortedShops.length === 0 ? (
                     <div className="flex flex-col items-center px-5 py-10 bg-white rounded-[32px] border border-amber-100/50 shadow-sm mx-1">
                         <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mb-5 border border-amber-100">

@@ -10,7 +10,7 @@
     "ios": {},
     "android": {
       "package": "app.vercel.muna_opal.twa",
-      "versionCode": 30,
+      "versionCode": 31,
       "compileSdkVersion": 36,
       "targetSdkVersion": 36,
       "adaptiveIcon": {

@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getMessaging, getToken, onMessage } from "firebase/messaging";
+import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAZXd396f67GSBrqvhXtCO-cxLAl_Igveo",
@@ -13,11 +13,18 @@ const firebaseConfig = {
 
 // Initialize Firebase
 export const app = initializeApp(firebaseConfig);
-export const messaging = getMessaging(app);
+let messagingPromise;
+const supportedMessaging = () => {
+  messagingPromise ||= isSupported().then(supported => supported ? getMessaging(app) : null).catch(() => null);
+  return messagingPromise;
+};
 
 // Request Permission and Get Token
 export const requestFirebaseNotificationPermission = async () => {
   try {
+    if (typeof Notification === 'undefined') return null;
+    const messaging = await supportedMessaging();
+    if (!messaging) return null;
     const permission = await Notification.requestPermission();
     if (permission === "granted") {
       const token = await getToken(messaging, {
@@ -38,7 +45,10 @@ export const requestFirebaseNotificationPermission = async () => {
 };
 
 export const onMessageListener = (callback) => {
-  return onMessage(messaging, (payload) => {
-    callback(payload);
+  let cancelled = false;
+  let unsubscribe = () => {};
+  supportedMessaging().then(messaging => {
+    if (messaging && !cancelled) unsubscribe = onMessage(messaging, callback);
   });
+  return () => { cancelled = true; unsubscribe(); };
 };

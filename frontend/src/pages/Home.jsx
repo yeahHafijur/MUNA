@@ -3,13 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { haversine } from '../utils/homeUtils.js';
+import { haversine, storeCategory } from '../utils/homeUtils.js';
 
 import HomeHeader from '../components/home/HomeHeader';
 import PromoBanners from '../components/home/PromoBanners';
 import DailyMarketBanner from '../components/home/DailyMarketBanner';
 import GlobalSearchBar from '../components/home/GlobalSearchBar';
-import ShopByCategory from '../components/home/ShopByCategory';
 import Bestsellers from '../components/home/Bestsellers';
 import CuratedCollections from '../components/home/CuratedCollections';
 import StoreListing from '../components/home/StoreListing';
@@ -40,14 +39,14 @@ const Home = () => {
     const [showLocationModal, setShowLocationModal] = useState(false);
 
     /* ── Fetch Data ── */
-    const { data: shops = [], isLoading: loading } = useQuery({
+    const { data: shops = [], isLoading: loading, isError: shopsError, refetch: reloadShops } = useQuery({
         queryKey: ['shops', userLocation?.lat, userLocation?.lng],
         queryFn: () => {
             let url = '/api/shops';
-            if (userLocation?.lat && userLocation?.lng) {
+            if (Number.isFinite(userLocation?.lat) && Number.isFinite(userLocation?.lng)) {
                 url += `?lat=${userLocation.lat}&lng=${userLocation.lng}`;
             }
-            return fetch(url, { credentials: 'include' }).then(r => r.json());
+            return fetch(url, { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); });
         },
     });
 
@@ -55,25 +54,25 @@ const Home = () => {
         queryKey: ['featured-products', userLocation?.lat, userLocation?.lng],
         queryFn: () => {
             let url = '/api/products/bestsellers';
-            if (userLocation?.lat && userLocation?.lng) {
+            if (Number.isFinite(userLocation?.lat) && Number.isFinite(userLocation?.lng)) {
                 url += `?lat=${userLocation.lat}&lng=${userLocation.lng}`;
             }
-            return fetch(url).then(r => r.json());
+            return fetch(url).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); });
         },
     });
 
     const { data: dbCategories = [] } = useQuery({
         queryKey: ['shop-categories'],
-        queryFn: () => fetch('/api/shop-categories', { credentials: 'include' }).then(r => r.json()),
+        queryFn: () => fetch('/api/shop-categories', { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); }),
     });
 
     const { data: banners = [] } = useQuery({
         queryKey: ['banners'],
-        queryFn: () => fetch('/api/banners', { credentials: 'include' }).then(r => r.json()),
+        queryFn: () => fetch('/api/banners', { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); }),
     });
 
     const { data: activeOrder = null } = useQuery({
-        queryKey: ['activeOrder'],
+        queryKey: ['activeOrder', user?._id],
         queryFn: async () => {
             if (!user) return null;
             try {
@@ -110,7 +109,7 @@ const Home = () => {
     const categoryList = useMemo(() => {
         const categories = Array.isArray(dbCategories) ? dbCategories : [];
         if (categories.length === 0) {
-            const cats = new Set(safeShops.map(s => s.category || 'Grocery'));
+            const cats = new Set(safeShops.map(s => storeCategory(s.category)));
             return [{ name: 'All' }, ...Array.from(cats).sort().map(c => ({ name: c }))];
         }
         return [{ name: 'All' }, ...[...categories].sort((a, b) => a.sortOrder - b.sortOrder)];
@@ -144,7 +143,7 @@ const Home = () => {
         }
 
         if (activeCategory !== 'All') {
-            list = list.filter(s => (s.category || 'Grocery') === activeCategory);
+            list = list.filter(s => (storeCategory(s.category)) === activeCategory);
         }
 
         return list.sort((a, b) => {
@@ -239,6 +238,8 @@ const Home = () => {
                         <StoreListing 
                             sortedShops={sortedShops}
                             loading={loading}
+                            error={shopsError}
+                            onRetry={reloadShops}
                             activeCategory={activeCategory}
                             setActiveCategory={setActiveCategory}
                             limit={5}

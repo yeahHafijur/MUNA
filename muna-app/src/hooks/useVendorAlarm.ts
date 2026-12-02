@@ -61,7 +61,7 @@ export function useVendorAlarm() {
   };
 
   useEffect(() => {
-    if (user?.role !== 'vendor') return;
+    if (user?.role !== 'vendor') { stopSound(); return; }
 
     const live = orders.filter((o: any) => !['delivered', 'cancelled'].includes(o.status));
     const pending = live.filter((o: any) => o.status === 'pending');

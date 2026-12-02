@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate, Navigate } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { socket } from '../utils/socket';
@@ -22,6 +22,7 @@ const ChatScreen = () => {
     const observerTarget = useRef(null);
     
     const [inputText, setInputText] = useState('');
+    const [connected, setConnected] = useState(false);
 
     // Infinite Query for pagination
     const { 
@@ -41,7 +42,8 @@ const ChatScreen = () => {
         },
         initialPageParam: 1,
         getNextPageParam: (lastPage) => lastPage.nextCursor,
-        enabled:  !!sessionId,
+        enabled: !!sessionId && !!user,
+        refetchInterval: connected ? false : 15000,
     });
 
     // Flatten pages: page 1 is latest (but reversed), page 2 is older. 
@@ -75,18 +77,24 @@ const ChatScreen = () => {
 
     // WebSocket Integration
     useEffect(() => {
-        if (!sessionId) return;
-        socket.connect();
-        socket.emit("join_room", sessionId);
+        if (!sessionId || !user?._id) return;
+        const handleConnect = () => {
+            setConnected(true);
+            socket.emit('join_room', sessionId);
+            queryClient.invalidateQueries({ queryKey: ['chatMessages', sessionId] });
+        };
+        const handleDisconnect = () => setConnected(false);
 
         const handleReceiveMessage = (message) => {
+            if (message.sessionId !== sessionId) return;
             queryClient.setQueryData(['chatMessages', sessionId], (oldData) => {
                 if (!oldData) return oldData;
+                if (oldData.pages.some(page => page.messages.some(item => item._id === message._id))) return oldData;
                 const newPages = [...oldData.pages];
                 // page 0 contains the newest messages
                 newPages[0] = {
                     ...newPages[0],
-                    messages: [message, ...newPages[0].messages]
+                    messages: [...newPages[0].messages, message]
                 };
                 return { ...oldData, pages: newPages };
             });
@@ -102,6 +110,7 @@ const ChatScreen = () => {
         };
 
         const handleMessagesRead = (messageIds) => {
+            if (!Array.isArray(messageIds)) return;
             queryClient.setQueryData(['chatMessages', sessionId], (oldData) => {
                 if (!oldData) return oldData;
                 const newPages = oldData.pages.map(page => ({
@@ -116,28 +125,40 @@ const ChatScreen = () => {
 
         socket.on("receive_message", handleReceiveMessage);
         socket.on("messages_read", handleMessagesRead);
-
-        // Bulk mark unread as read on open
-        if (messages.length > 0) {
-            const unreadIds = messages.filter(m => m.senderId !== user._id && !m.isRead).map(m => m._id);
-            if (unreadIds.length > 0) {
-                socket.emit("mark_as_read", { sessionId, messageIds: unreadIds });
-            }
-        }
+        socket.on('connect', handleConnect);
+        socket.on('disconnect', handleDisconnect);
+        socket.on('connect_error', handleDisconnect);
+        socket.connect();
+        if (socket.connected) handleConnect();
 
         return () => {
             socket.off("receive_message", handleReceiveMessage);
             socket.off("messages_read", handleMessagesRead);
+            socket.off('connect', handleConnect);
+            socket.off('disconnect', handleDisconnect);
+            socket.off('connect_error', handleDisconnect);
             socket.disconnect();
         };
-    }, [sessionId, queryClient, user._id, messages.length]);
+    }, [sessionId, queryClient, user?._id]);
+
+    useEffect(() => {
+        if (!user || !connected || !data) return;
+        const unreadIds = data.pages.flatMap(page => page.messages)
+            .filter(message => message.senderId !== user._id && !message.isRead).map(message => message._id);
+        if (!unreadIds.length) return;
+        for (let index = 0; index < unreadIds.length; index += 100) socket.emit('mark_as_read', { sessionId, messageIds: unreadIds.slice(index, index + 100) });
+        queryClient.setQueryData(['chatMessages', sessionId], old => old ? {
+            ...old, pages: old.pages.map(page => ({ ...page, messages: page.messages.map(message =>
+                unreadIds.includes(message._id) ? { ...message, isRead: true } : message) }))
+        } : old);
+    }, [data, connected, user, sessionId, queryClient]);
 
     // Initial scroll to bottom
     useEffect(() => {
         if (messages.length > 0 && data?.pages.length === 1) {
             messagesEndRef.current?.scrollIntoView();
         }
-    }, [data?.pages.length]);
+    }, [data?.pages.length, messages.length]);
 
     // Send Message Mutation
     const sendMutation = useMutation({
@@ -154,11 +175,11 @@ const ChatScreen = () => {
             return res.json();
         },
         onMutate: async (newText) => {
-            await queryClient.cancelQueries(['chatMessages', sessionId]);
+            await queryClient.cancelQueries({ queryKey: ['chatMessages', sessionId] });
             const previousData = queryClient.getQueryData(['chatMessages', sessionId]);
 
             const optimisticMsg = {
-                _id: Date.now().toString(),
+                _id: crypto.randomUUID(),
                 sessionId,
                 senderId: user._id,
                 text: newText,
@@ -171,7 +192,7 @@ const ChatScreen = () => {
                 const newPages = [...oldData.pages];
                 newPages[0] = {
                     ...newPages[0],
-                    messages: [optimisticMsg, ...newPages[0].messages]
+                    messages: [...newPages[0].messages, optimisticMsg]
                 };
                 return { ...oldData, pages: newPages };
             });
@@ -180,23 +201,33 @@ const ChatScreen = () => {
                 messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
             }, 50);
 
-            return { previousData };
+            return { previousData, temporaryId: optimisticMsg._id };
+        },
+        onSuccess: (message, text, context) => {
+            queryClient.setQueryData(['chatMessages', sessionId], old => {
+                if (!old) return old;
+                const pages = old.pages.map(page => ({ ...page, messages: page.messages.filter(item => item._id !== context.temporaryId) }));
+                if (!pages.some(page => page.messages.some(item => item._id === message._id))) pages[0].messages.push(message);
+                return { ...old, pages };
+            });
         },
         onError: (err, newText, context) => {
             queryClient.setQueryData(['chatMessages', sessionId], context.previousData);
         },
         onSettled: () => {
             // queryClient.invalidateQueries(['chatMessages', sessionId]); // No longer needed, socket handles sync!
-            queryClient.invalidateQueries(['chatSessions']);
+            queryClient.invalidateQueries({ queryKey: ['chatSessions'] });
         }
     });
 
     const handleSend = (e) => {
         e.preventDefault();
-        if (!inputText.trim()) return;
+        if (!inputText.trim() || sendMutation.isPending || !user) return;
         sendMutation.mutate(inputText.trim());
         setInputText('');
     };
+
+    if (!user) return <Navigate to="/login" replace />;
 
     return (
         <div className="fixed inset-0 z-[100] flex flex-col bg-slate-100 font-sans overflow-hidden">
@@ -269,7 +300,7 @@ const ChatScreen = () => {
                     />
                     <button
                         type="submit"
-                        disabled={!inputText.trim()}
+                        disabled={!inputText.trim() || sendMutation.isPending}
                         className="w-12 h-12 bg-amber-400 text-amber-950 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition-transform disabled:opacity-50 disabled:bg-slate-200 disabled:text-slate-400"
                     >
                         <IcoSend />

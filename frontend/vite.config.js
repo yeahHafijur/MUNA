@@ -34,8 +34,8 @@ export default defineConfig({
         related_applications: [
           {
             platform: 'play',
-            url: 'https://play.google.com/store/apps/details?id=com.muna.app',
-            id: 'com.muna.app'
+            url: 'https://play.google.com/store/apps/details?id=app.vercel.muna_opal.twa',
+            id: 'app.vercel.muna_opal.twa'
           }
         ],
         shortcuts: [
@@ -50,7 +50,7 @@ export default defineConfig({
             name: "Vendor Dashboard",
             short_name: "Vendor",
             description: "Manage your shop",
-            url: "/vendor-dashboard",
+            url: "/vendor",
             icons: [{ src: "/icon-192x192.png", sizes: "192x192" }]
           }
         ],
@@ -111,6 +111,7 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': 'http://127.0.0.1:5001',
+      '/socket.io': 'http://127.0.0.1:5001',
       '/uploads': 'http://127.0.0.1:5001'
     }
   }

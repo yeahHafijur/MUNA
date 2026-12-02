@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -9,7 +9,7 @@ import CartSummary from '../components/cart/CartSummary';
 
 const Cart = () => {
     const { cartItems, cartShopId, getTotal, clearCart } = useCart();
-    const { user, token, login } = useAuth();
+    const { user, updateUser } = useAuth();
     const navigate = useNavigate();
 
     const [customerPhone, setCustomerPhone] = useState('');
@@ -24,50 +24,99 @@ const Cart = () => {
     const [showSavePrompt, setShowSavePrompt] = useState(false);
     const [selectedSavedLoc, setSelectedSavedLoc] = useState(null);
     const [showClearConfirm, setShowClearConfirm] = useState(false);
+    const [quoteShopId, setQuoteShopId] = useState(null);
+    const quoteVersion = useRef(0);
+    const orderRequest = useRef(null);
+    const submitting = useRef(false);
 
-    const locationReady = gpsLocation && deliveryFee !== null;
+    const locationReady =
+        gpsLocation &&
+        deliveryFee !== null &&
+        quoteShopId === cartShopId &&
+        !locating;
 
     // ═══════════════ LOCATION HANDLERS ═══════════════
 
-    const processPosition = async (lat, lng) => {
+    const processPosition = async (lat, lng, savedLocationId = null) => {
+        const version = ++quoteVersion.current;
+        setDeliveryFee(null);
+        setQuoteShopId(null);
         setGpsLocation({ lat, lng });
         try {
-            const res = await fetch(`/api/shops/${cartShopId}/calculate-delivery`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify({ lat, lng })
-            });
+            const res = await fetch(
+                `/api/shops/${cartShopId}/calculate-delivery`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ lat, lng }),
+                },
+            );
             const data = await res.json();
+            if (version !== quoteVersion.current) return;
             if (res.ok) {
                 setDeliveryFee(data.deliveryFee);
+                setQuoteShopId(cartShopId);
                 setDistance(data.distance);
-                setShowSavePrompt(true);
-                setSelectedSavedLoc(null);
+                setShowSavePrompt(!savedLocationId);
+                setSelectedSavedLoc(savedLocationId);
             } else {
-                toast.error(data.message || "Could not calculate delivery fee");
+                toast.error(data.message || 'Could not calculate delivery fee');
                 setGpsLocation(null);
             }
-        } catch { toast.error("Network error"); }
-        setLocating(false);
+        } catch {
+            if (version === quoteVersion.current) {
+                setGpsLocation(null);
+                setDeliveryFee(null);
+                toast.error(
+                    'Could not verify this delivery location. Please try again.',
+                );
+            }
+        } finally {
+            if (version === quoteVersion.current) setLocating(false);
+        }
     };
 
     const handleGetLocation = async () => {
         setLocating(true);
-        if (!("geolocation" in navigator)) { toast.error("Location not supported"); setLocating(false); return; }
-        const getPos = (opts) => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, opts));
+        if (!('geolocation' in navigator)) {
+            toast.error('Location not supported');
+            setLocating(false);
+            return;
+        }
+        const getPos = (opts) =>
+            new Promise((res, rej) =>
+                navigator.geolocation.getCurrentPosition(res, rej, opts),
+            );
         try {
-            const p = await getPos({ enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+            const p = await getPos({
+                enableHighAccuracy: true,
+                timeout: 8000,
+                maximumAge: 0,
+            });
             await processPosition(p.coords.latitude, p.coords.longitude);
         } catch (e) {
-            if (e.code === 1) { toast.error("Location permission denied. Allow in settings."); setLocating(false); }
-            else {
+            if (e.code === 1) {
+                toast.error('Location permission denied. Allow in settings.');
+                setLocating(false);
+            } else {
                 try {
-                    const f = await getPos({ enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
-                    await processPosition(f.coords.latitude, f.coords.longitude);
+                    const f = await getPos({
+                        enableHighAccuracy: false,
+                        timeout: 15000,
+                        maximumAge: 300000,
+                    });
+                    await processPosition(
+                        f.coords.latitude,
+                        f.coords.longitude,
+                    );
                 } catch (fe) {
-                    const msgs = { 1: "Permission denied.", 2: "GPS unavailable. Turn on GPS.", 3: "Timed out. Try again." };
-                    toast.error(msgs[fe.code] || "Location failed.");
+                    const msgs = {
+                        1: 'Permission denied.',
+                        2: 'GPS unavailable. Turn on GPS.',
+                        3: 'Timed out. Try again.',
+                    };
+                    toast.error(msgs[fe.code] || 'Location failed.');
                     setLocating(false);
                 }
             }
@@ -78,72 +127,103 @@ const Cart = () => {
         setLocating(true);
         setSelectedSavedLoc(loc._id);
         setShowSavePrompt(false);
-        setGpsLocation({ lat: loc.lat, lng: loc.lng });
-        try {
-            const res = await fetch(`/api/shops/${cartShopId}/calculate-delivery`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify({ lat: loc.lat, lng: loc.lng })
-            });
-            const data = await res.json();
-            if (res.ok) { setDeliveryFee(data.deliveryFee); setDistance(data.distance); }
-            else { toast.error(data.message || "Failed"); setGpsLocation(null); setSelectedSavedLoc(null); }
-        } catch { toast.error("Network error"); }
-        setLocating(false);
+        await processPosition(loc.lat, loc.lng, loc._id);
     };
 
     const handleSaveLocation = async () => {
         if (!gpsLocation || !locationName) return;
         setSavingLocation(true);
         try {
-            const res = await fetch('/api/auth/save-location', { 
+            const res = await fetch('/api/auth/save-location', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify({ name: locationName, lat: gpsLocation.lat, lng: gpsLocation.lng, address: "Saved via Map" })
+                body: JSON.stringify({
+                    name: locationName,
+                    lat: gpsLocation.lat,
+                    lng: gpsLocation.lng,
+                    address: 'Saved via Map',
+                }),
             });
             const data = await res.json();
-            if (res.ok) { login({ ...user, savedLocations: data.savedLocations }, token); setShowSavePrompt(false); toast.success("Location saved!"); }
-            else toast.error(data.message || "Failed");
-        } catch { toast.error("Error saving"); }
+            if (res.ok) {
+                updateUser({ ...user, savedLocations: data.savedLocations });
+                setShowSavePrompt(false);
+                toast.success('Location saved!');
+            } else toast.error(data.message || 'Failed');
+        } catch {
+            toast.error('Error saving');
+        }
         setSavingLocation(false);
     };
 
     // ═══════════════ ORDER HANDLER ═══════════════
 
     const handlePlaceOrder = async () => {
-        if (!locationReady) { toast.error("📍 Select your delivery location first!"); return; }
-        if (!user) { toast.error("Please login first!"); navigate('/login'); return; }
+        if (submitting.current) return;
+        if (!locationReady) {
+            toast.error('📍 Select your delivery location first!');
+            return;
+        }
+        if (!user) {
+            toast.error('Please login first!');
+            navigate('/login');
+            return;
+        }
         const isPhoneMissing = !user.phone;
-        if (isPhoneMissing && (!customerPhone || customerPhone.length < 10)) { toast.error("Enter a valid 10-digit phone number!"); return; }
+        if (isPhoneMissing && (!customerPhone || customerPhone.length < 10)) {
+            toast.error('Enter a valid 10-digit phone number!');
+            return;
+        }
 
+        submitting.current = true;
         setLoading(true);
         try {
-            const res = await fetch('/api/orders', { 
+            const requestBody = {
+                shopId: cartShopId,
+                items: cartItems.map((i) => ({
+                    productId: i.productId,
+                    name: i.name,
+                    price: i.price,
+                    quantity: i.quantity,
+                })),
+                totalAmount: getTotal() + (deliveryFee || 0),
+                deliveryLocation: {
+                    address: 'Shared via GPS',
+                    lat: gpsLocation.lat,
+                    lng: gpsLocation.lng,
+                },
+                customerPhone: isPhoneMissing ? customerPhone : user.phone,
+                instructions: instructions.trim(),
+            };
+            const fingerprint = JSON.stringify(requestBody);
+            if (orderRequest.current?.fingerprint !== fingerprint)
+                orderRequest.current = {
+                    fingerprint,
+                    key: crypto.randomUUID(),
+                };
+            const res = await fetch('/api/orders', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': orderRequest.current.key,
+                },
                 credentials: 'include',
-                body: JSON.stringify({
-                    shopId: cartShopId,
-                    items: cartItems.map(i => ({ productId: i.productId, name: i.name, price: i.price, quantity: i.quantity })),
-                    totalAmount: getTotal() + (deliveryFee || 0),
-                    deliveryLocation: { address: "Shared via GPS", lat: gpsLocation.lat, lng: gpsLocation.lng },
-                    customerPhone: isPhoneMissing ? customerPhone : user.phone,
-                    instructions: instructions.trim()
-                })
+                body: fingerprint,
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.message || 'Failed');
-            if (isPhoneMissing) login({ ...user, phone: customerPhone }, token);
+            if (isPhoneMissing) updateUser({ ...user, phone: customerPhone });
             clearCart();
-            toast.success("🎉 Order placed! Track it in My Orders.");
+            toast.success('🎉 Order placed! Track it in My Orders.');
             navigate('/profile/orders');
-        } catch (e) { toast.error(e.message); }
-        finally { setLoading(false); }
+        } catch (e) {
+            toast.error(e.message);
+        } finally {
+            submitting.current = false;
+            setLoading(false);
+        }
     };
-
-    // ═══════════════ EMPTY CART ═══════════════
 
     if (cartItems.length === 0) {
         return (
@@ -216,6 +296,7 @@ const Cart = () => {
                         distance={distance}
                         deliveryFee={deliveryFee}
                         showSavePrompt={showSavePrompt}
+                        setShowSavePrompt={setShowSavePrompt}
                         locationName={locationName}
                         setLocationName={setLocationName}
                         savingLocation={savingLocation}
@@ -244,6 +325,7 @@ const Cart = () => {
                             <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest block mb-1.5 ml-1">Delivery Instructions (Optional)</label>
                             <textarea
                                 rows="2"
+                                maxLength={2000}
                                 placeholder="e.g. Leave at the door, Call when near..."
                                 value={instructions}
                                 onChange={(e) => setInstructions(e.target.value)}

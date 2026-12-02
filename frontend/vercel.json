@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/socket.io/(.*)",
+      "destination": "https://muna-5o5g.onrender.com/socket.io/$1"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "https://muna-5o5g.onrender.com/api/$1"
     },

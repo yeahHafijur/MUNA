@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { GoogleLogin } from '@react-oauth/google';
 
@@ -7,18 +7,23 @@ const Login = () => {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
-    const { login } = useAuth();
+    const { login, waitForLogout } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
 
     const handleGoogleSuccess = async (credentialResponse) => {
         setError('');
         setLoading(true);
 
         try {
-            const res = await fetch('/api/auth/google-login', { credentials: 'include', 
+            await waitForLogout();
+            const res = await fetch('/api/auth/google-login', {
+                credentials: 'include',
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ credential: credentialResponse.credential })
+                body: JSON.stringify({
+                    credential: credentialResponse.credential,
+                }),
             });
 
             const data = await res.json();
@@ -27,23 +32,27 @@ const Login = () => {
                 throw new Error(data.message || 'Google login failed');
             }
 
-            login({
-                _id: data._id,
-                name: data.name,
-                email: data.email,
-                phone: data.phone,
-                role: data.role,
-                profilePic: data.profilePic
-            }, data.token);
+            await login(
+                {
+                    _id: data._id,
+                    name: data.name,
+                    email: data.email,
+                    phone: data.phone,
+                    role: data.role,
+                    profilePic: data.profilePic,
+                    savedLocations: data.savedLocations || [],
+                },
+                data.token,
+            );
 
             if (data.role === 'vendor') {
                 navigate('/vendor');
             } else if (data.role === 'super_admin') {
-                navigate('/admin-dashboard');
+                const destination = location.state?.from;
+                navigate(typeof destination === 'string' && /^\/admin(?:\/|$)/.test(destination) ? destination : '/admin', { replace: true });
             } else {
                 navigate('/');
             }
-
         } catch (err) {
             setError(err.message);
         } finally {

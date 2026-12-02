@@ -1,65 +1,66 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '../components/ui/PageHeader';
 import { Bell, Package, MessageSquare, Megaphone, Info, CheckCheck } from 'lucide-react';
 
 const Notifications = () => {
-    const { user, token } = useAuth();
+    const { user } = useAuth();
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
-    const [notifications, setNotifications] = useState([]);
-    const [loading, setLoading] = useState(true);
-
+    const cache = useQueryClient();
+    useEffect(() => { if (!user) navigate('/login'); }, [user, navigate]);
+    const {
+        data: notifications = [],
+        isLoading: loading,
+        isError,
+        refetch,
+    } = useQuery({
+        queryKey: ['notifications', user?._id],
+        enabled: !!user,
+        queryFn: async ({ signal }) => {
+            const response = await fetch('/api/notifications', {
+                credentials: 'include',
+                signal,
+            });
+            if (!response.ok) throw new Error('Notifications unavailable');
+            const rows = await response.json();
+            if (!Array.isArray(rows)) throw new Error('Invalid response');
+            return rows;
+        },
+    });
     useEffect(() => {
-        if (!user) { navigate('/login'); return; }
-        fetchNotifications();
-    }, [user, navigate]);
+        if (!user || !notifications.some((item) => !item.isRead)) return;
+        const controller = new AbortController();
+        fetch('/api/notifications/read-all', {
+            method: 'PUT',
+            credentials: 'include',
+            signal: controller.signal,
+        })
+            .then((response) => {
+                if (response.ok) {
+                    cache.setQueryData(['notifications', user._id], (old) =>
+                        old?.map((item) => ({ ...item, isRead: true })),
+                    );
+                    cache.invalidateQueries({ queryKey: ['unreadCount'] });
+                }
+            })
+            .catch(() => {});
+        return () => controller.abort();
+    }, [notifications, user, cache]);
 
-    const fetchNotifications = async () => {
+    const markAllAsReadLocal = async () => {
         try {
-            const res = await fetch('/api/notifications', { credentials: 'include' });
-            const data = await res.json();
-            
-            // Render them exactly as fetched
-            setNotifications(data);
-
-            // Automatically mark all as read in the backend if there are unread items
-            const hasUnread = data.some(n => !n.isRead);
-            if (hasUnread) {
-                await fetch('/api/notifications/read-all', { credentials: 'include', method: 'PUT' });
-                queryClient.invalidateQueries(['unread-count']);
-            }
-        } catch (err) {
-            console.error("Failed to fetch notifications:", err);
-        } finally {
-            setLoading(false);
-        }
+            const response = await fetch('/api/notifications/read-all', { method: 'PUT', credentials: 'include' });
+            if (!response.ok) return;
+            await cache.invalidateQueries({ queryKey: ['notifications', user?._id] });
+            await cache.invalidateQueries({ queryKey: ['unreadCount'] });
+        } catch { /* Leave unread state intact when the request fails. */ }
     };
-
-    const markAllAsReadLocal = () => {
-        setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
-    };
-
     const handleNotifClick = (notification) => {
-        if (!notification.isRead) {
-            // Optimistically mark as read in UI
-            setNotifications(prev => prev.map(n => n._id === notification._id ? { ...n, isRead: true } : n));
-        }
-        
-        let targetUrl = notification.actionUrl;
-        
-        // Smart fallbacks if actionUrl is missing
-        if (!targetUrl) {
-            if (notification.type === 'order') targetUrl = '/orders';
-            else if (notification.type === 'chat') targetUrl = '/chat';
-        }
-        
-        // Normalize deprecated URLs
-        if (targetUrl === '/profile/orders') targetUrl = '/orders';
-
-        if (targetUrl) navigate(targetUrl);
+        let targetUrl = notification.actionUrl || (notification.type === 'order' ? '/profile/orders' : notification.type === 'chat' ? '/chat' : '');
+        if (targetUrl === '/orders') targetUrl = '/profile/orders';
+        if (targetUrl.startsWith('/') && !targetUrl.startsWith('//')) navigate(targetUrl);
     };
 
     const timeAgo = (date) => {
@@ -119,6 +120,11 @@ const Notifications = () => {
                 {loading ? (
                     <div className="flex items-center justify-center h-full">
                         <div className="w-8 h-8 border-4 border-amber-200 border-t-amber-500 rounded-full animate-spin"></div>
+                    </div>
+                ) : isError ? (
+                    <div role="alert" className="p-8 text-center">
+                        <p className="text-sm text-slate-500 mb-4">Couldn't load notifications.</p>
+                        <button className="btn-primary btn-md" onClick={() => refetch()}>Try again</button>
                     </div>
                 ) : notifications.length === 0 ? (
                     <div className="flex flex-col items-center justify-center px-8 mt-20">

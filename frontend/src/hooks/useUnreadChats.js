@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 
 export const useUnreadChats = () => {
-    const { token, user } = useAuth();
+    const { user } = useAuth();
 
     return useQuery({
         queryKey: ['unreadChatCount'],
@@ -15,6 +15,6 @@ export const useUnreadChats = () => {
             return data.count || 0;
         },
         enabled:  !!user,
-        refetchInterval: 15000,
+        refetchInterval: 30000,
     });
 };

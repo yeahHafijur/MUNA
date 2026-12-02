@@ -23,7 +23,7 @@ export const useVendorOrders = () => {
         queryKey: ['vendor-orders'],
         queryFn: async (): Promise<Order[]> => {
             if (user?.role !== 'vendor') return [];
-            const res = await api.get('/api/orders/vendor?limit=100');
+            const res = await api.get('/api/orders/vendor?status=active&limit=100');
             const all = res.data.orders || res.data || [];
             return Array.isArray(all) ? all : [];
         },

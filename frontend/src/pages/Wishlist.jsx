@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { optimizeImage } from '../utils/imageUtils';
@@ -26,30 +26,42 @@ const getShopId = (product) => (
 
 const Wishlist = () => {
     const navigate = useNavigate();
-    const { token } = useAuth();
+    const { user } = useAuth();
+    const queryClient = useQueryClient();
+    const [removing, setRemoving] = useState(null);
     const { cartItems, addToCart, overrideAndReplaceCart, updateQuantity } = useCart();
     const [replacePrompt, setReplacePrompt] = useState(null);
 
-    const { data: wishlist = [], isLoading, isError } = useQuery({
-        queryKey: ['wishlist'],
-        queryFn: async () => {
-            const res = await fetch('/api/user/wishlist', { credentials: 'include' });
+    const { data: wishlistData = [], isLoading, isError } = useQuery({
+        queryKey: ['wishlist', user?._id],
+        queryFn: async ({ signal }) => {
+            const res = await fetch('/api/user/wishlist', { credentials: 'include', signal });
             if (!res.ok) throw new Error('Failed to fetch wishlist');
             return res.json();
         },
-        enabled: true
+        enabled: !!user
     });
 
+    const wishlist = Array.isArray(wishlistData) ? wishlistData.filter(Boolean) : [];
     const handleRemove = async (productId, e) => {
-        if (e) e.stopPropagation();
+        e?.stopPropagation();
+        if (!user || removing) return;
+        setRemoving(productId);
         try {
-            if (token) await fetch(`/api/user/wishlist/${productId}`, { method: 'DELETE', credentials: 'include' });
-        } catch { /* ignore */ }
-        toast.info('Removed from wishlist');
+            const res = await fetch(`/api/user/wishlist/${productId}`, { method: 'DELETE', credentials: 'include' });
+            if (!res.ok) throw new Error('Could not remove this item');
+            queryClient.setQueryData(['wishlist', user._id], old => (old || []).filter(item => item?._id !== productId));
+            toast.info('Removed from wishlist');
+        } catch {
+            toast.error('Could not remove this item. Please try again.');
+        } finally {
+            setRemoving(null);
+        }
     };
 
     const handleAdd = (e, product) => {
         e.stopPropagation();
+        if (product.inStock === false || product.shopIsOpen === false) return;
         const shopId = getShopId(product);
         if (!shopId) return;
         const res = addToCart(product, shopId);
@@ -67,7 +79,11 @@ const Wishlist = () => {
         <div className="min-h-screen bg-slate-50/70 font-sans pb-10">
             <PageHeader title="Wishlist" subtitle="Items you saved for later" variant="white" />
 
-            {isLoading ? (
+            {!user ? (
+                <div className="p-8 text-center">
+                    <button onClick={() => navigate('/login')} className="btn-primary btn-lg">Sign in to view your wishlist</button>
+                </div>
+            ) : isLoading ? (
                 <div className="p-4 sm:p-5 max-w-5xl mx-auto">
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                         {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
@@ -118,6 +134,7 @@ const Wishlist = () => {
                                         onClick={(e) => handleRemove(product._id, e)}
                                         className="absolute top-2 right-2 z-20 w-8 h-8 bg-white/90 backdrop-blur-sm rounded-full shadow-sm flex items-center justify-center text-rose-500 active:scale-90 transition-transform"
                                         aria-label="Remove from wishlist"
+                                        disabled={!!removing}
                                     >
                                         <IconHeart filled />
                                     </button>
@@ -156,7 +173,6 @@ const Wishlist = () => {
                                     <div className="mt-auto flex items-end justify-between pt-1">
                                         <div className="flex flex-col">
                                             <span className="text-[14px] font-black text-slate-900 leading-none">₹{product.price || 0}</span>
-                                            <span className="text-[11px] font-semibold text-slate-400 line-through leading-none mt-0.5">₹{Math.floor((product.price || 0) * 1.15)}</span>
                                         </div>
                                         {qty > 0 ? (
                                             <div className="flex items-center justify-between bg-success-700 text-white rounded-lg h-8 w-[72px] px-1 shadow-sm">

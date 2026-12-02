@@ -77,29 +77,11 @@ export default function VendorHub() {
     const { data: stats = { liveOrders: 0, todayRevenue: 0, totalProducts: 0 } } = useQuery({
         queryKey: ['vendor-hub-stats'],
         queryFn: async () => {
-            const res = await api.get('/api/orders/vendor?limit=100');
-            const orders = res.data.orders || [];
-
-            const today = new Date().toDateString();
-            const liveOrders = orders.filter((o: any) => !['delivered', 'cancelled'].includes(o.status));
-            const todayRevenue = orders
-                .filter((o: any) => o.status === 'delivered' && new Date(o.createdAt).toDateString() === today)
-                .reduce((sum: number, o: any) => sum + (o.totalAmount || 0), 0);
-
-            let productCount = 0;
-            if (shop?._id) {
-                try {
-                    const prodRes = await api.get(`/api/products/${shop._id}`);
-                    productCount = Array.isArray(prodRes.data) ? prodRes.data.length : 0;
-                } catch (e) {
-                    console.error('Error fetching products for stats', e);
-                }
-            }
-
-            return { liveOrders: liveOrders.length, todayRevenue, totalProducts: productCount };
+            const res = await api.get('/api/orders/vendor/stats');
+            return res.data;
         },
         enabled: !!shop,
-        refetchInterval: appState === 'active' ? 15000 : false
+        refetchInterval: appState === 'active' ? 30000 : false
     });
 
     const handleOpenDeliveryModal = () => {

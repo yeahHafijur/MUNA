@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { optimizeImage } from '../utils/imageUtils';
@@ -8,7 +8,6 @@ import { toast } from 'react-toastify';
 import PageHeader from '../components/ui/PageHeader';
 
 /* ─── Standard Native Icons ─── */
-const IcoBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>;
 const IcoHeart = ({ filled }) => <svg fill={filled ? "currentColor" : "none"} viewBox="0 0 24 24" strokeWidth={filled ? 0 : 1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" /></svg>;
 const IcoShare = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" /></svg>;
 const IcoMinus = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 12h-15" /></svg>;
@@ -23,49 +22,52 @@ const ProductDetail = () => {
     const { shopId, productId } = useParams();
     const navigate = useNavigate();
     const { cartItems, addToCart, updateQuantity } = useCart();
-    const { token } = useAuth();
+    const { user } = useAuth();
+    const queryClient = useQueryClient();
+    const [savingLike, setSavingLike] = useState(false);
 
-    const [liked, setLiked] = useState(false);
-    const [activeImageIndex, setActiveImageIndex] = useState(0);
+    const [imageSelection, setImageSelection] = useState({ productId, index: 0 });
+    const activeImageIndex = imageSelection.productId === productId ? imageSelection.index : 0;
     const cartItem = cartItems.find(i => i.productId === productId);
 
-    useEffect(() => {
-        const savedLikes = JSON.parse(localStorage.getItem('muna_likes') || '{}');
-        if (savedLikes[productId]) setLiked(true);
-    }, [productId]);
-
+    const { data: wishlist = [] } = useQuery({
+        queryKey: ['wishlist', user?._id],
+        enabled: !!user,
+        queryFn: async ({ signal }) => {
+            const res = await fetch('/api/user/wishlist', { credentials: 'include', signal });
+            if (!res.ok) throw new Error('Wishlist unavailable');
+            return res.json();
+        }
+    });
+    const liked = Array.isArray(wishlist) && wishlist.some(item => item?._id === productId);
     const toggleLike = async () => {
-        triggerHaptic(30);
-        const newLiked = !liked;
-        setLiked(newLiked);
-
-        const savedLikes = JSON.parse(localStorage.getItem('muna_likes') || '{}');
-        if (newLiked) savedLikes[productId] = true;
-        else delete savedLikes[productId];
-        localStorage.setItem('muna_likes', JSON.stringify(savedLikes));
-
-        if (token) {
-            try {
-                await fetch(`/api/user/wishlist/${productId}`, {
-                    method: newLiked ? 'POST' : 'DELETE',
-                });
-            } catch (err) {
-                console.error('Wishlist sync failed', err);
-            }
+        if (!user) { navigate('/login'); return; }
+        if (savingLike) return;
+        setSavingLike(true);
+        try {
+            const res = await fetch(`/api/user/wishlist/${productId}`, {
+                method: liked ? 'DELETE' : 'POST',
+                credentials: 'include'
+            });
+            if (!res.ok) throw new Error('Could not update wishlist');
+            await queryClient.invalidateQueries({ queryKey: ['wishlist', user._id] });
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setSavingLike(false);
         }
     };
 
     const handleShare = async () => {
         triggerHaptic(30);
-        if (navigator.share) {
-            try {
-                await navigator.share({ title: 'Check out this on MUNA', url: window.location.href });
-            } catch (err) {
-                console.log('Error sharing', err);
+        try {
+            if (navigator.share) await navigator.share({ title: 'Check out this on MUNA', url: window.location.href });
+            else {
+                await navigator.clipboard.writeText(window.location.href);
+                toast.success('Link copied!');
             }
-        } else {
-            navigator.clipboard.writeText(window.location.href);
-            toast.success('Link copied!');
+        } catch (error) {
+            if (error.name !== 'AbortError') toast.error('Could not share this item');
         }
     };
 
@@ -147,7 +149,7 @@ const ProductDetail = () => {
         : [];
 
     const handleAdd = (itemToAdd = product) => {
-        if (!itemToAdd.inStock) return;
+        if (itemToAdd.inStock === false || !shop.isOpen) return;
         triggerHaptic(50);
 
         try {
@@ -161,12 +163,12 @@ const ProductDetail = () => {
             } else {
                 toast.success('Added to cart!');
             }
-        } catch (error) {
+        } catch {
             toast.error('Something went wrong.');
         }
     };
     const allImages = product ? [product.image, ...(product.gallery || [])].filter(Boolean) : [];
-    const activeImage = allImages.length > 0 ? optimizeImage(allImages[activeImageIndex], 800) : null;
+    const activeImage = allImages.length > 0 ? optimizeImage(allImages[activeImageIndex] || allImages[0], 800) : null;
 
     return (
         <div className="min-h-screen bg-slate-50/70 font-sans pb-40">
@@ -180,7 +182,8 @@ const ProductDetail = () => {
                         <button
                             className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all ${liked ? 'text-rose-500 bg-rose-50' : 'text-slate-600 bg-slate-50 hover:bg-slate-100'}`}
                             onClick={toggleLike}
-                            aria-label="Save to wishlist"
+                            aria-label={liked ? "Remove from wishlist" : "Save to wishlist"}
+                            disabled={savingLike}
                         >
                             <IcoHeart filled={liked} />
                         </button>
@@ -214,7 +217,7 @@ const ProductDetail = () => {
                         {allImages.map((img, idx) => (
                             <button
                                 key={idx}
-                                onClick={() => { setActiveImageIndex(idx); triggerHaptic(20); }}
+                                onClick={() => { setImageSelection({ productId, index: idx }); triggerHaptic(20); }}
                                 className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 transition-all ${activeImageIndex === idx ? 'border-brand-400 scale-105 shadow-sm' : 'border-slate-100 opacity-70 active:scale-95'}`}
                             >
                                 <img src={optimizeImage(img, 200)} className="w-full h-full object-contain mix-blend-multiply" alt={`Gallery ${idx+1}`} />
@@ -235,8 +238,6 @@ const ProductDetail = () => {
 
                 <div className="flex items-center gap-2.5 mb-2">
                     <span className="text-2xl font-black text-slate-900 tracking-tight">₹{product.price}</span>
-                    <span className="text-[15px] font-bold text-slate-400 line-through">₹{Math.floor((product.price || 0) * 1.15)}</span>
-                    <span className="text-[11px] font-black text-success-700 bg-success-50 px-1.5 py-0.5 rounded-md border border-success-100">15% OFF</span>
                 </div>
 
                 <div className="text-sm text-slate-500 mt-3 pt-3 border-t border-slate-100">
@@ -286,7 +287,7 @@ const ProductDetail = () => {
                                     <span className="text-sm font-black text-slate-900 tracking-tight">₹{p.price}</span>
                                     <button
                                         className="w-7 h-7 rounded-full bg-success-600 text-white flex items-center justify-center active:bg-success-700 active:scale-90 transition-all disabled:opacity-50 shadow-sm"
-                                        disabled={!p.inStock}
+                                        disabled={p.inStock === false || !shop.isOpen}
                                         onClick={(e) => { e.stopPropagation(); handleAdd(p); }}
                                     >
                                         <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
@@ -301,9 +302,9 @@ const ProductDetail = () => {
             {/* ─── BOTTOM BAR ─── */}
             <div className="fixed bottom-[64px] inset-x-0 bg-white border-t border-slate-100 p-3 z-50 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
                 <div className="max-w-xl mx-auto w-full flex gap-3">
-                    {!product.inStock ? (
+                    {product.inStock === false || !shop.isOpen ? (
                         <button className="w-full py-3.5 bg-slate-100 text-slate-400 rounded-xl font-black text-sm cursor-not-allowed">
-                            Out of Stock
+                            {shop.isOpen ? "Out of Stock" : "Shop Closed"}
                         </button>
                     ) : cartItem ? (
                         <>
@@ -312,6 +313,7 @@ const ProductDetail = () => {
                                 <button
                                     className="p-2 text-slate-600 active:bg-slate-100 rounded-lg"
                                     onClick={() => { triggerHaptic(30); updateQuantity(product._id, cartItem.quantity - 1); }}
+                                    aria-label="Decrease quantity"
                                 >
                                     <IcoMinus />
                                 </button>
@@ -321,6 +323,7 @@ const ProductDetail = () => {
                                 <button
                                     className="p-2 text-slate-600 active:bg-slate-100 rounded-lg"
                                     onClick={() => { triggerHaptic(30); updateQuantity(product._id, cartItem.quantity + 1); }}
+                                    aria-label="Increase quantity"
                                 >
                                     <IcoPlus />
                                 </button>

@@ -85,7 +85,7 @@ const BottomNav = () => {
 
     /* Profile link target */
     const profileLink = user
-        ? (user.role === 'super_admin' ? '/admin-dashboard' : user.role === 'vendor' ? '/vendor-dashboard' : '/profile')
+        ? (user.role === 'super_admin' ? '/admin-dashboard' : user.role === 'vendor' ? '/vendor' : '/profile')
         : '/profile';
 
     // Hide bottom nav on these pages (profile sub-pages keep their own header)

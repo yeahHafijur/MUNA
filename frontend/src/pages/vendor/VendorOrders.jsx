@@ -1,12 +1,10 @@
 import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
 import { toast } from 'react-toastify';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '../../components/ui/PageHeader';
 
 /* ─── Premium Crisp Icons ─── */
-const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
 const IcoCalendar = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>;
 
 const STATUS_LABELS = {
@@ -16,7 +14,6 @@ const STATUS_LABELS = {
 
 const VendorOrders = () => {
     // 🔥 Changed: Replaced useOutletContext with useAuth
-    const { token } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [activeView, setActiveView] = useState('live');
@@ -45,7 +42,7 @@ const VendorOrders = () => {
     const { data: orders = [] } = useQuery({
         queryKey: ['vendor-live-orders'],
         queryFn: async () => {
-            const res = await fetch('/api/orders/vendor?limit=100', { credentials: 'include',   });
+            const res = await fetch('/api/orders/vendor?status=active&limit=100', { credentials: 'include' });
             if (!res.ok) return [];
             const data = await res.json();
             const all = data.orders || data || [];

@@ -45,7 +45,7 @@ const SearchSkeleton = () => (
 const Search = () => {
     const navigate = useNavigate();
     const location = useLocation();
-    const { addToCart, overrideAndReplaceCart } = useCart();
+    const { cartItems, addToCart, updateQuantity, overrideAndReplaceCart } = useCart();
 
     const [query, setQuery] = useState(() => {
         const searchParams = new URLSearchParams(location.search);
@@ -73,10 +73,10 @@ const Search = () => {
     }, [query]);
 
     // 🚀 TanStack React Query for Caching & Fetching
-    const { data: results = { shops: [], products: [] }, isFetching } = useQuery({
+    const { data: results = { shops: [], products: [] }, isFetching, isError, refetch } = useQuery({
         queryKey: ['search', debouncedQuery],
-        queryFn: async () => {
-            const res = await fetch(`/api/search?q=${encodeURIComponent(debouncedQuery)}`, { credentials: 'include' });
+        queryFn: async ({ signal }) => {
+            const res = await fetch(`/api/search?q=${encodeURIComponent(debouncedQuery)}`, { credentials: 'include', signal });
             if (!res.ok) throw new Error("Search failed");
             return res.json();
         },
@@ -91,12 +91,12 @@ const Search = () => {
         e.preventDefault();
         e.stopPropagation();
 
-        if (!product.shopIsOpen) {
+        if (product.shopIsOpen === false || product.inStock === false) {
             toast.warning("This shop is currently closed.");
             return;
         }
 
-        const res = addToCart(product, product.shopId);
+        const res = addToCart(product, product.shopId?._id || product.shopId);
         if (res && res.success === false && res.error === 'DIFFERENT_SHOP_ERROR') {
             setReplacePrompt(product);
             return;
@@ -156,9 +156,10 @@ const Search = () => {
             <div className="p-4 flex-1">
 
                 {isLoading && <SearchSkeleton />}
+                {isError && <div role="alert" className="p-4 text-center text-sm text-rose-600">Search is unavailable. <button className="font-bold underline" onClick={() => refetch()}>Try again</button></div>}
 
                 {/* ── Minimal Empty State ── */}
-                {!isLoading && hasSearched && (!results?.shops || results.shops.length === 0) && (!results?.products || results.products.length === 0) && (
+                {!isLoading && !isError && hasSearched && (!results?.shops || results.shops.length === 0) && (!results?.products || results.products.length === 0) && (
                     <div className="text-center py-16 bg-white rounded-[20px] border border-slate-100 shadow-[0_2px_10px_rgba(0,0,0,0.03)] max-w-md mx-auto mt-2">
                         <div className="text-5xl mb-3 opacity-80">
                             🔍
@@ -215,13 +216,14 @@ const Search = () => {
                                 <div key={`prod-${product._id}`}>
                                     <ProductCard 
                                         product={product}
-                                        onClick={() => navigate(`/shop/${product.shopId}`)}
+                                        onClick={() => navigate(`/shop/${product.shopId?._id || product.shopId}/product/${product._id}`)}
                                         onAddClick={(e) => {
                                             e.stopPropagation();
                                             handleAddToCart(e, product);
                                         }}
-                                        discount="15%"
-                                        deliveryTime="10 MINS"
+                                        quantity={cartItems.find(item => item.productId === product._id)?.quantity || 0}
+                                        onIncrement={() => updateQuantity(product._id, (cartItems.find(item => item.productId === product._id)?.quantity || 0) + 1)}
+                                        onDecrement={() => updateQuantity(product._id, (cartItems.find(item => item.productId === product._id)?.quantity || 0) - 1)}
                                     />
                                 </div>
                             ))}

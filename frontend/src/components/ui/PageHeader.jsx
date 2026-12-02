@@ -14,7 +14,7 @@ const IcoBack = () => (
  */
 const PageHeader = ({ title, subtitle, onBack, right, variant = 'white', sticky = true }) => {
     const navigate = useNavigate();
-    const handleBack = onBack || (() => navigate(-1));
+    const handleBack = onBack || (() => navigate(window.history.state?.idx > 0 ? -1 : '/'));
 
     if (variant === 'amber') {
         return (

@@ -1,4 +1,5 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useEffect, useRef, useId } from 'react';
+import { lockBodyScroll } from '../../utils/modalScrollLock';
 
 const IconMapPin = () => (
     <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5">
@@ -26,12 +27,22 @@ const IconClose = () => (
 );
 
 const LocationPickerModal = ({ visible, onClose, onSelectGPS, onSelectLocation, shops }) => {
+    const dialogRef = useRef(null);
+    const titleId = useId();
+    useEffect(() => {
+        if (!visible) return;
+        const dialog = dialogRef.current;
+        dialog.showModal();
+        const unlock = lockBodyScroll();
+        return () => { dialog.close(); unlock(); };
+    }, [visible]);
+
     const demoLocations = useMemo(() => {
         if (!shops || shops.length === 0) return [];
 
         const uniqueMap = new Map();
         shops.forEach(shop => {
-            if (shop.location?.coordinates && shop.address) {
+            if (shop.location?.coordinates?.length === 2 && shop.location.coordinates.every(Number.isFinite) && Math.abs(shop.location.coordinates[1]) <= 90 && Math.abs(shop.location.coordinates[0]) <= 180 && shop.address) {
                 const lat = shop.location.coordinates[1];
                 const lng = shop.location.coordinates[0];
 
@@ -54,9 +65,12 @@ const LocationPickerModal = ({ visible, onClose, onSelectGPS, onSelectLocation, 
     if (!visible) return null;
 
     return (
-        <div
-            className="fixed inset-0 z-[300] bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center animate-in fade-in duration-200"
-            onClick={onClose}
+        <dialog
+            ref={dialogRef}
+            aria-labelledby={titleId}
+            className="muna-dialog sheet-dialog location-dialog max-w-md p-0 bg-transparent"
+            onCancel={event => { event.preventDefault(); onClose(); }}
+            onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >
             <div
                 className="bg-white w-full sm:max-w-md rounded-t-[32px] sm:rounded-[32px] pt-4 pb-10 px-6 max-h-[80vh] flex flex-col animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300"
@@ -64,7 +78,7 @@ const LocationPickerModal = ({ visible, onClose, onSelectGPS, onSelectLocation, 
             >
                 {/* Header */}
                 <div className="flex items-center justify-between mb-6 shrink-0">
-                    <h2 className="text-[20px] font-black text-slate-900 tracking-tight">Select Location</h2>
+                    <h2 id={titleId} className="text-[20px] font-black text-slate-900 tracking-tight">Select Location</h2>
                     <button onClick={onClose} className="bg-slate-100 p-2 rounded-full text-slate-900 active:scale-90 transition-transform" aria-label="Close">
                         <IconClose />
                     </button>
@@ -113,7 +127,7 @@ const LocationPickerModal = ({ visible, onClose, onSelectGPS, onSelectLocation, 
                     )}
                 </div>
             </div>
-        </div>
+        </dialog>
     );
 };
 

@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import BottomNav from './components/BottomNav';
 import SplashScreen from './components/SplashScreen';
@@ -39,6 +39,7 @@ const VendorOrders = lazy(() => import('./pages/vendor/VendorOrders'));
 const VendorMenu = lazy(() => import('./pages/vendor/VendorMenu'));
 
 // Admin Hub & Spoke Pages
+const AdminLayout = lazy(() => import('./components/admin/AdminLayout'));
 const AdminHub = lazy(() => import('./pages/admin/AdminHub'));
 const AdminOnboard = lazy(() => import('./pages/admin/AdminOnboard'));
 const AdminShops = lazy(() => import('./pages/admin/AdminShops'));
@@ -79,10 +80,10 @@ const AppContent = () => {
   });
   const location = useLocation();
 
-  const handleSplashFinish = () => {
+  const handleSplashFinish = useCallback(() => {
     sessionStorage.setItem('hasSeenSplash', 'true');
     setShowSplash(false);
-  };
+  }, []);
 
   const queryClient = useQueryClient();
 
@@ -119,7 +120,7 @@ const AppContent = () => {
     <>
       <AppBadgeUpdater />
       <InstallPWA />
-      <PermissionPrompter />
+      {!showSplash && <PermissionPrompter />}
       <ScrollToTop />
       {showSplash && <SplashScreen onFinish={handleSplashFinish} />}
 
@@ -145,6 +146,7 @@ const AppContent = () => {
                 <Route path="/login" element={<Login />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/profile/orders" element={<CustomerOrders />} />
+                <Route path="/orders" element={<Navigate to="/profile/orders" replace />} />
                 <Route path="/profile/settings" element={<CustomerSettings />} />
                 <Route path="/profile/wishlist" element={<Wishlist />} />
                 <Route path="/profile/vendor-request" element={<VendorRequestForm />} />
@@ -152,6 +154,7 @@ const AppContent = () => {
                 <Route path="/notifications" element={<Notifications />} />
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/all-stores" element={<AllStores />} />
+                <Route path="/stores" element={<AllStores />} />
                 <Route path="/daily-market" element={<DailyMarket />} />
                 <Route path="/daily-market/post" element={<DailyMarketPost />} />
                 <Route path="/daily-market/item/:id" element={<DailyMarketItemDetail />} />
@@ -185,6 +188,7 @@ const AppContent = () => {
             <Route path="/vendor-dashboard" element={<Navigate to="/vendor" replace />} />
             <Route path="/vendor-godown" element={<Navigate to="/vendor/godown" replace />} />
 
+            <Route element={<AdminLayout />}>
             <Route path="/admin-dashboard" element={<Navigate to="/admin" replace />} />
             <Route path="/admin" element={<AdminHub />} />
             <Route path="/admin/live-orders" element={<AdminLiveOrders />} />
@@ -198,6 +202,8 @@ const AppContent = () => {
             <Route path="/admin/settings" element={<AdminSettings />} />
             <Route path="/admin/banners" element={<AdminBanners />} />
             <Route path="/admin/catalog/:shopId" element={<AdminCatalog />} />
+            <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
+            </Route>
           </Routes>
         </Suspense>
       )}

@@ -1,8 +1,12 @@
 # 🧠 MUNA Project Brain
 
-> **For any AI assistant:** read this before touching code. Last verified **2026-08-22** against commit `9a89e99`.
+> **For any AI assistant:** read this before touching code. Last checked **2026-12-02** against the stabilization working tree based on `de0c674`. See `docs/stabilization.md` for implemented changes and remaining work.
 >
 > **Rule:** this file drifts. If a status claim here contradicts the code, **trust the code** and fix this file in the same PR.
+
+UI decision (2026-12-02): the user rejected the redesigns and asked to keep MUNA's original identity. Original layouts, navigation, fonts, colors and branding are restored. Do not redesign the UI without a new explicit request. Preserve the security, checkout, cache/session, delivery and performance fixes. Native top-layer dialogs fix the reported popup overlap without replacing the original visual theme. See `docs/design-system.md`.
+
+Admin workspace (2026-12-02): the user explicitly requested a better-organized, connected admin panel. Admin routes now share grouped navigation, guarded access, real summary counts and shop context. Shop/catalogue/order/request flows are linked, filters survive navigation, onboarding is transactional, and storefront settings are connected to their existing customer surfaces. Customer branding/layout and native screens are not redesigned. See `docs/admin-workspace.md`.
 
 ---
 
@@ -61,7 +65,7 @@ The web PWA is **not** deprecated — it is still the only place the admin conso
 
 ## 4. Auth & roles
 
-Google Sign-In only (no password field anywhere). `POST /api/auth/google-login` verifies the Google ID token server-side via `google-auth-library`, then issues a 7-day JWT carrying `{ id, role, tv }`.
+Google Sign-In only (no password field anywhere). `POST /api/auth/google-login` verifies the Google ID token server-side via `google-auth-library`, binds the account to the verified Google subject, then issues a 7-day JWT carrying `{ id, role, tv }`. The sign-in email cannot be changed through profile editing. `GET /api/auth/me` returns a no-store session snapshot.
 
 - **Web** stores it as an `httpOnly`, `sameSite: strict` cookie.
 - **RN app** stores it in `expo-secure-store` and sends `Authorization: Bearer …` (`muna-app/src/api/api.ts`).
@@ -75,18 +79,18 @@ Google Sign-In only (no password field anywhere). `POST /api/auth/google-login` 
 ## 5. What actually ships today
 
 ### Customer (web + app)
-Homepage with sticky search, banners, shop-by-category, quick-delivery stores, bestsellers, curated collections, and an active-order tracker. Shop pages, product detail, wishlist, global search, cart with GPS address picker + saved addresses (Home/Office/Other) + 1-tap quick GPS, order placement with instructions, order history, notification inbox, privacy policy, onboarding slides (app only).
+Homepage with sticky search, banners, shop-by-category, quick-delivery stores, bestsellers, curated collections, and an active-order tracker. Shop pages, product detail, wishlist, global search, cart with GPS address picker + saved addresses (Home/Office/Other) + 1-tap quick GPS, order placement with instructions, order history, notification inbox, privacy policy, onboarding slides (app only). Native Daily Market currently shows a coming-soon screen; its draft marketplace/chat contracts still need work.
 
 ### Vendor (web + app)
 Hub/dashboard, order queue with status transitions and the delivery-PIN prompt, order history with date filters + search, menu/catalog CRUD, category management with reorder, Godown import (single + multi), shop settings (delivery pricing, auto open/close), Call Customer button. The RN app adds `useVendorAlarm` — a loud ringtone on the `new-orders-v2` Android channel for incoming orders.
 
 ### Admin (web only — `/admin`)
-`AdminHub` is a hub-and-spoke console with live stats. Spokes: Live Order Monitor, Onboard Vendor, Vendor Requests, Manage Shops (edit + delete), Categories, Master Godown, Approvals, Broadcast Notification, App Settings, Manage Banners, per-shop Catalog editor.
+`AdminHub` is the overview of a connected admin workspace. Grouped navigation stays available across orders, shops/onboarding/requests, catalogue/approvals/categories, and content/settings. Shop-specific context links details, catalogue, orders and approvals. Summary counts use a private endpoint rather than downloading whole lists. Existing specialist editors remain available.
 
 ### Order lifecycle
 `pending → accepted → preparing → out_for_delivery → delivered`. `cancelled` is reachable from `pending`, `accepted`, and `preparing` **only** — once an order is `out_for_delivery` it can only go to `delivered`. Transitions are validated server-side against an explicit `validTransitions` map. Customers may only self-cancel while `pending`.
 
-`placeOrder` (`backend/controllers/orderController.js`) is the most safety-critical function in the repo. In one Mongo transaction it: re-reads every product from the DB and **recomputes the price** (client totals are never trusted), rejects mixed-shop carts, rejects out-of-stock items, rejects closed shops, computes distance via `$geoNear` and rejects out-of-range delivery, enforces `minOrderAmount`, derives the delivery fee, and generates the 4-digit `deliveryOtp` with `crypto.randomInt`.
+`placeOrder` (`backend/controllers/orderController.js`) re-reads the shop and products in a retriable Mongo transaction, recomputes prices in paise, rejects inactive/closed shops and hidden/pending/unavailable products, and uses the shared validated Haversine delivery helper. First-time phone updates commit with the order. Customer-scoped idempotency keys prevent duplicate checkout retries. Delivery transitions, PIN attempts and sales increments are transactional; cancellation is an atomic expected-state update. Shop removal archives records and blocks on active orders.
 
 Delivery handover: the vendor must enter the customer's PIN to mark `delivered`. The PIN is compared with `crypto.timingSafeEqual`, is `select`-excluded from every vendor-facing response, and locks for 15 minutes after 5 wrong attempts. On success, `salesCount` is bulk-incremented per product.
 
@@ -107,7 +111,7 @@ Commit `19118bc` was a dedicated hardening pass. Before "simplifying" any of the
 - **JWT revocation** via `tokenVersion` on both HTTP and socket paths.
 - **CORS allowlist** shared by Express and socket.io; Vercel preview domains are off unless `ALLOW_VERCEL_PREVIEWS=true`.
 - **Helmet** with `default-src 'none'`, `frame-ancestors 'none'`, and 2-year HSTS preload.
-- **Rate limits:** 200 req/15min global, 10/15min on `/api/auth`, 20/15min on order placement, 60/15min on status updates.
+- **Rate limits:** 200 req/15min global, 10/15min on Google login, 20/15min on order placement, 60/15min on status updates. Vendor hubs now use a scoped summary endpoint and slower polling.
 - **Upload validation** (`backend/middleware/uploadMiddleware.js`): 5 MB cap, MIME filter, **plus** magic-byte sniffing after multer. SVG is deliberately rejected to avoid stored XSS.
 - **ReDoS guard:** vendor order search escapes regex metacharacters and caps query length at 100.
 - **Pagination** clamped to max 100 per page; admin order feed hard-capped at 500 rows.
@@ -140,12 +144,12 @@ Commit `19118bc` was a dedicated hardening pass. Before "simplifying" any of the
 
 **Open:**
 
-- [ ] **No tests anywhere.** Zero test files across all three packages, no runner configured. `placeOrder`, `updateOrderStatus`, and the delivery-PIN flow are the highest-value first targets.
-- [ ] **`AGENTS.md` version conflict** — `muna-app/AGENTS.md` says to read the Expo **v57** docs, but `package.json` pins Expo **~55.0.28**. Fix the doc or do the upgrade; right now it silently sends agents to the wrong API reference.
+- [x] **Regression suites added.** Backend tests start an isolated real MongoDB replica set; frontend tests cover private-cache isolation. Run `npm test` in each package. Full E2E/device coverage is still pending.
+- [x] **`AGENTS.md` version conflict fixed.** Native instructions now point to the SDK 55 docs matching package.json.
 - [ ] **Duplicated Android permissions** in `app.json` — `RECORD_AUDIO`, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` are each listed twice. Harmless but sloppy; also `RECORD_AUDIO` looks unused, verify before shipping (Play Store asks about it).
 - [ ] **Background location** is claimed in the store listing rationale but only `locationWhenInUsePermission` is configured. Either add background location properly or make sure the privacy policy and Play declaration match "while in use".
-- [ ] **Play Store release** — bump `versionCode` (currently **29**, app version **2.0.0**), then `eas build -p android --profile production`. Signing must use the original upload key or Google rejects the update.
-- [ ] **Stale PWA manifest** — `frontend/vite.config.js` `related_applications` points at `com.muna.app`, but the real package is `app.vercel.muna_opal.twa`. The vendor shortcut also targets the retired `/vendor-dashboard` route.
+- [ ] **Play Store release** — the existing local `versionCode` edit is **31**, app version **2.0.0**. Verify device behavior and signing before a production EAS build. Signing must use the original upload key.
+- [x] **PWA manifest aligned** — Play package is `app.vercel.muna_opal.twa`; vendor shortcut points to `/vendor`.
 - [ ] **Two brand domains** (`munastore.in` and `munahut.in`) are both live in the CORS list, and the sitemap hardcodes `munastore.in`. Decide on one canonical domain.
 - [ ] **Dev scripts in `backend/` root** — `check.js`, `fix.js`, `delete_items.js`, `remove_orders.js` etc. sit next to `index.js`. Move to `backend/scripts/` (which already exists) or delete; `delete_items.js` / `remove_orders.js` are destructive and shouldn't be one typo away from prod.
 - [ ] **Payment gateway** — still COD only. Razorpay would need `react-native-razorpay` + server-side signature verification before `Order.paymentStatus` can mean anything.
@@ -188,11 +192,11 @@ Commit `19118bc` was a dedicated hardening pass. Before "simplifying" any of the
 5. **Categories are hybrid:** a shop's category list = global (`isGlobal: true`) + its own (`shopId`). A regression here has already been fixed once (`d545fb2`) — keep both halves.
 6. **Web uses cookies, app uses Bearer.** Web `fetch` calls need `credentials: 'include'`; the app relies on the axios interceptor. Anything new must work on both.
 7. **Web API paths are relative** (`/api/...`) because Vercel proxies them. Don't hardcode the Render URL in `frontend/`.
-8. **Comments and commit messages are Hinglish.** Match the surrounding style rather than rewriting existing comments into English.
+8. **Commit messages should be short, natural and specific.** Use the repository's existing English commit style and describe the behavior changed. Match surrounding code comments rather than rewriting unrelated text.
 9. **Response shapes are inconsistent.** Order list endpoints return `{ orders, pagination }`; the admin order feed returns a bare array. This has already caused one production bug (`9a89e99`) — check the controller before parsing.
-10. **`git status` is clean and `master` is the main branch.** Don't commit unless asked.
+10. **`master` is the main branch.** The worktree can contain user changes; inspect status before editing. Commit messages should be short, natural and specific. Don't commit or push unless asked.
 
 ---
 
-> **Where to start:** section 8. The two cheapest high-value items are fixing the `AGENTS.md` Expo version conflict and adding a first test around `placeOrder`. The biggest real decision pending is the canonical domain and the Play Store release. Ask the user which one they want.
+> **Where to start:** read `docs/stabilization.md`, inspect the current worktree, and continue the remaining audit items. Credential rotation, staging verification and the existing signing identity remain release considerations.
 

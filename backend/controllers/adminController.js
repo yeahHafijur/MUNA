@@ -1,110 +1,220 @@
-const User = require("../models/User");
-const Shop = require("../models/Shop");
+const mongoose = require('mongoose');
+const User = require('../models/User');
+const Shop = require('../models/Shop');
+const ShopCategory = require('../models/ShopCategory');
+const VendorRequest = require('../models/VendorRequest');
+const { coordinates } = require('../utils/delivery');
 const { sendAndSaveNotification } = require('../utils/notificationService');
 
-// 1. Onboard Vendor & Shop (Super Admin only)
+const fail = (statusCode, message) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    throw error;
+};
+const textField = (body, key, max, required = true) => {
+    const value = body[key];
+    if (value === undefined && !required) return '';
+    if (
+        typeof value !== 'string' ||
+        value.trim().length > max ||
+        (required && !value.trim())
+    )
+        fail(400, 'Invalid ' + key);
+    return value.trim();
+};
+
 const onboardVendorAndShop = async (req, res) => {
+    let uploaded;
+    let committed = false;
     try {
-        const { vendorName, vendorEmail, vendorPhone, shopName, shopAddress, shopCategory, shopCategoryId, shopLat, shopLng, udyamNumber, openTime, closeTime } = req.body;
-
-        // Security Check: Sirf super_admin yeh kar sakta hai
-        if (req.user.role !== 'super_admin') {
-            return res.status(403).json({ message: "You do not have permission to perform this action." });
+        if (req.user.role !== 'super_admin') fail(403, 'Admin access required');
+        const body = req.body || {};
+        const vendorName = textField(body, 'vendorName', 160);
+        const vendorEmail = textField(body, 'vendorEmail', 254).toLowerCase();
+        const vendorPhone = textField(body, 'vendorPhone', 24).replace(
+            /[\s()-]/g,
+            '',
+        );
+        const shopName = textField(body, 'shopName', 160);
+        const shopAddress = textField(body, 'shopAddress', 600);
+        const shopCategory =
+            textField(body, 'shopCategory', 100, false) || 'General';
+        const udyamNumber = textField(body, 'udyamNumber', 100, false);
+        const openTime = textField(body, 'openTime', 5);
+        const closeTime = textField(body, 'closeTime', 5);
+        const location = coordinates(body.shopLat, body.shopLng);
+        if (
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vendorEmail) ||
+            !/^\+?\d{10,15}$/.test(vendorPhone)
+        )
+            fail(400, 'Valid email and phone are required');
+        if (!location) fail(400, 'Valid shop coordinates are required');
+        if (
+            ![openTime, closeTime].every((value) =>
+                /^([01]\d|2[0-3]):[0-5]\d$/.test(value),
+            )
+        )
+            fail(400, 'Valid opening and closing times are required');
+        for (const id of [body.shopCategoryId, body.requestId]) {
+            if (id && !mongoose.isObjectIdOrHexString(id))
+                fail(400, 'Invalid category or request ID');
         }
-
-        if (!vendorEmail || !vendorPhone || vendorPhone.length < 10) {
-            return res.status(400).json({ message: "Valid Email and 10-digit phone number are required." });
-        }
-
-        if (!shopLat || !shopLng) {
-            return res.status(400).json({ message: "Shop Latitude and Longitude are required for delivery calculations." });
-        }
-
-        if (!openTime || !closeTime) {
-            return res.status(400).json({ message: "Shop Open Time and Close Time are mandatory." });
-        }
-
-        const cleanEmail = vendorEmail.trim().toLowerCase();
-
-        // Check if vendor email already exists
-        let vendor = await User.findOne({ email: cleanEmail });
-        
-        if (vendor) {
-            if (vendor.role === "super_admin") {
-                return res.status(400).json({ message: "This email is a super admin. Cannot downgrade to vendor." });
+        const category = body.shopCategoryId
+            ? await ShopCategory.findById(body.shopCategoryId).lean()
+            : null;
+        if (body.shopCategoryId && !category)
+            fail(400, 'Invalid shop category selected');
+        let image = textField(body, 'existingImage', 2048, false);
+        if (image) {
+            let url;
+            try {
+                url = new URL(image);
+            } catch {
+                fail(400, 'Invalid shop image URL');
             }
-            // Upgrade existing user to vendor
-            vendor.role = "vendor";
-            vendor.name = vendorName;
-            vendor.phone = vendorPhone;
-            await vendor.save();
-        } else {
-            // Create new Vendor Account
-            vendor = await User.create({
-                name: vendorName,
-                email: cleanEmail,
-                phone: vendorPhone,
-                role: "vendor"
-            });
+            if (!['http:', 'https:'].includes(url.protocol))
+                fail(400, 'Invalid shop image URL');
         }
-
-        // 2. Prepare Shop Location
-        const locationData = {
-            type: 'Point',
-            coordinates: [parseFloat(shopLng), parseFloat(shopLat)] // [Lng, Lat] format for GeoJSON
-        };
-
-        // 3. Validate ShopCategory if provided
-        let resolvedCategoryId = null;
-        if (shopCategoryId) {
-            const ShopCategory = require('../models/ShopCategory');
-            const catExists = await ShopCategory.findById(shopCategoryId);
-            if (!catExists) {
-                return res.status(400).json({ message: "Invalid shop category selected." });
-            }
-            resolvedCategoryId = catExists._id;
-        }
-
-        // 4. Handle Image Upload
-        let finalImageUrl = req.body.existingImage || "";
         if (req.file) {
-            const { uploadStream } = require('../utils/cloudinary');
-            const result = await uploadStream(req.file.buffer, 'muna/shops');
-            finalImageUrl = result.secure_url;
+            uploaded = await require('../utils/cloudinary').uploadStream(
+                req.file.buffer,
+                'muna/shops',
+            );
+            image = uploaded.secure_url;
         }
 
-        // 5. Create the Shop
-        const shop = await Shop.create({
-            name: shopName,
-            address: shopAddress,
-            category: shopCategory || "General",
-            shopCategoryId: resolvedCategoryId,
-            udyamNumber: udyamNumber || "",
-            location: locationData,
-            vendorId: vendor._id,
-            image: finalImageUrl,
-            autoSchedule: {
-                enabled: true,
-                openTime: openTime,
-                closeTime: closeTime
-            }
-        });
-
-        // 5. If this came from a vendor request, mark it as approved
-        const { requestId } = req.body;
-        if (requestId) {
-            const VendorRequest = require('../models/VendorRequest');
-            await VendorRequest.findByIdAndUpdate(requestId, { status: 'approved' });
-        }
-
-        res.status(201).json({
-            message: "Vendor and Shop successfully onboarded!",
-            vendor: { name: vendor.name, phone: vendor.phone },
-            shop: { name: shop.name, address: shop.address }
-        });
-
+        const result = await mongoose.connection.transaction(
+            async (session) => {
+                const request = body.requestId
+                    ? await VendorRequest.findById(body.requestId).session(
+                          session,
+                      )
+                    : null;
+                if (body.requestId && !request)
+                    fail(404, 'Vendor request not found');
+                if (
+                    request &&
+                    !['pending', 'contacted'].includes(request.status)
+                )
+                    fail(409, 'This request has already been resolved');
+                let vendor = await User.findOne({ email: vendorEmail }).session(
+                    session,
+                );
+                if (vendor?.role === 'super_admin')
+                    fail(400, 'A super admin account cannot become a vendor');
+                if (vendor) {
+                    // Serialize onboarding on the owner record, even when submitted details are unchanged.
+                    vendor = await User.findOneAndUpdate(
+                        { _id: vendor._id },
+                        {
+                            $set: {
+                                name: vendorName,
+                                phone: vendorPhone,
+                                role: 'vendor',
+                            },
+                            $inc: { __v: 1 },
+                        },
+                        {
+                            returnDocument: 'after',
+                            runValidators: true,
+                            session,
+                        },
+                    );
+                    if (
+                        await Shop.exists({
+                            vendorId: vendor._id,
+                            archivedAt: null,
+                        }).session(session)
+                    )
+                        fail(409, 'This vendor already has a shop');
+                } else {
+                    [vendor] = await User.create(
+                        [
+                            {
+                                name: vendorName,
+                                email: vendorEmail,
+                                phone: vendorPhone,
+                                role: 'vendor',
+                            },
+                        ],
+                        { session },
+                    );
+                }
+                const [shop] = await Shop.create(
+                    [
+                        {
+                            name: shopName,
+                            address: shopAddress,
+                            category: category?.name || shopCategory,
+                            shopCategoryId: category?._id || null,
+                            udyamNumber,
+                            vendorId: vendor._id,
+                            image,
+                            location: {
+                                type: 'Point',
+                                coordinates: [location.lng, location.lat],
+                            },
+                            autoSchedule: {
+                                enabled: true,
+                                openTime,
+                                closeTime,
+                            },
+                        },
+                    ],
+                    { session },
+                );
+                if (request) {
+                    request.status = 'approved';
+                    request.shopId = shop._id;
+                    await request.save({ session });
+                }
+                return {
+                    vendor: {
+                        _id: vendor._id,
+                        name: vendor.name,
+                        phone: vendor.phone,
+                    },
+                    shop: {
+                        _id: shop._id,
+                        name: shop.name,
+                        address: shop.address,
+                    },
+                };
+            },
+        );
+        committed = true;
+        res.set('Cache-Control', 'private, no-store');
+        return res
+            .status(201)
+            .json({ message: 'Vendor and shop created', ...result });
     } catch (error) {
-        res.status(500).json({ message: "Server error" });
+        if (uploaded?.public_id && !committed) {
+            try {
+                await require('../utils/cloudinary').cloudinary.uploader.destroy(
+                    uploaded.public_id,
+                );
+            } catch (cleanupError) {
+                console.error('[Onboarding image cleanup]', cleanupError.name);
+            }
+        }
+        const status =
+            error.statusCode ||
+            (error.code === 11000
+                ? 409
+                : error.name === 'ValidationError'
+                  ? 400
+                  : 500);
+        return res
+            .status(status)
+            .json({
+                message: error.statusCode
+                    ? error.message
+                    : status === 409
+                      ? 'Email or phone already belongs to another account'
+                      : status === 400
+                        ? 'Invalid vendor or shop details'
+                        : 'Could not create vendor and shop',
+            });
     }
 };
 
@@ -114,14 +224,16 @@ const broadcastNotification = async (req, res) => {
         const { title, message, targetAudience } = req.body;
 
         if (!title || !title.trim()) {
-            return res.status(400).json({ message: "Title is required." });
+            return res.status(400).json({ message: 'Title is required.' });
         }
         if (!message || !message.trim()) {
-            return res.status(400).json({ message: "Message is required." });
+            return res.status(400).json({ message: 'Message is required.' });
         }
 
         const validAudiences = ['all', 'customers', 'vendors'];
-        const audience = validAudiences.includes(targetAudience) ? targetAudience : 'all';
+        const audience = validAudiences.includes(targetAudience)
+            ? targetAudience
+            : 'all';
 
         // Build query based on target audience
         let filter = {};
@@ -134,33 +246,32 @@ const broadcastNotification = async (req, res) => {
 
         // Only get users who have at least one FCM token (they can receive pushes)
         const users = await User.find(filter).select('_id').lean();
-        const userIds = users.map(u => u._id);
+        const userIds = users.map((u) => u._id);
 
         if (userIds.length === 0) {
-            return res.status(400).json({ message: "No users found for the selected audience." });
+            return res
+                .status(400)
+                .json({ message: 'No users found for the selected audience.' });
         }
 
         // Fire-and-forget: send notifications in the background
-        sendAndSaveNotification(
-            userIds,
-            title.trim(),
-            message.trim(),
-            { actionUrl: "/notifications", route: "/notifications", type: "broadcast" }
-        );
+        sendAndSaveNotification(userIds, title.trim(), message.trim(), {
+            actionUrl: '/notifications',
+            route: '/notifications',
+            type: 'broadcast',
+        });
 
         res.status(200).json({
             message: `Broadcast sent to ${userIds.length} ${audience === 'all' ? 'users' : audience}!`,
-            recipientCount: userIds.length
+            recipientCount: userIds.length,
         });
-
     } catch (error) {
-        console.error("broadcastNotification error:", error);
-        res.status(500).json({ message: "Failed to send broadcast." });
+        console.error('broadcastNotification error:', error);
+        res.status(500).json({ message: 'Failed to send broadcast.' });
     }
 };
 
 module.exports = {
     onboardVendorAndShop,
-    broadcastNotification
+    broadcastNotification,
 };
-

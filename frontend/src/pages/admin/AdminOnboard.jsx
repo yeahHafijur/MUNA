@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
+import { adminShopPath, invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 
 /* ─── Icons ─── */
 const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
@@ -15,6 +16,7 @@ const btnPrimaryClasses = "px-6 py-2.5 bg-amber-400 text-gray-900 rounded-lg tex
 const AdminOnboard = () => {
     const { token, user } = useAuth();
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
 
     const [formData, setFormData] = useState({
         vendorName: '', vendorEmail: '', vendorPhone: '',
@@ -41,6 +43,7 @@ const AdminOnboard = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
         setIsSubmitting(true);
         const loadingToast = toast.loading("Creating vendor...");
         try {
@@ -52,13 +55,15 @@ const AdminOnboard = () => {
             const data = await res.json();
             if (!res.ok) throw new Error(data.message || 'Error onboarding vendor');
             toast.success(data.message || "Vendor created successfully!");
+            await invalidateAdminWorkspace(queryClient, ['shops', 'requests']);
+            navigate(data.shop?._id ? adminShopPath(data.shop._id) : '/admin/shops');
             setFormData({ vendorName: '', vendorEmail: '', vendorPhone: '', shopName: '', shopAddress: '', shopCategory: '', shopCategoryId: '', udyamNumber: '', shopLat: '', shopLng: '', openTime: '09:00', closeTime: '21:00' });
         } catch (error) { toast.error(error.message); }
         finally { toast.dismiss(loadingToast); setIsSubmitting(false); }
     };
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#F8FAFC] flex flex-col font-sans">
+        <div className="admin-page font-sans">
 
             {/* ─── NATIVE HEADER ─── */}
             <div className="bg-white px-4 py-3 border-b border-slate-100 flex items-center gap-3 sticky top-0 z-50 shadow-sm">

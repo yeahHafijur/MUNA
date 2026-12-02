@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { optimizeImage } from '../../utils/imageUtils';
+import { invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 
 /* ─── Icons ─── */
 const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
@@ -18,48 +19,40 @@ const AdminSettings = () => {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
-    const [navbarMsg, setNavbarMsg] = useState({ line1: '', line2: '' });
+    const [navbarDraft, setNavbarMsg] = useState(null);
     const [savingSettings, setSavingSettings] = useState(false);
-    const [selectedItemIds, setSelectedItemIds] = useState([]);
+    const [featuredDraft, setSelectedItemIds] = useState(null);
     const [savingFeatured, setSavingFeatured] = useState(false);
 
     useEffect(() => {
         if (user?.role !== 'super_admin') navigate('/');
     }, [token, user, navigate]);
 
-    const { data: settings } = useQuery({
+    const { data: settings, isLoading: loadingSettings, isError: settingsError } = useQuery({
         queryKey: ['admin-settings'],
         queryFn: async () => {
             const res = await fetch('/api/settings/navbar-message', { credentials: 'include' });
             const data = await res.json();
-            return res.ok ? data : { line1: '', line2: '' };
+            if (!res.ok) throw new Error('Could not load settings');
+            return data;
         }
     });
 
     // Fetch all godown items (with images)
     const { data: allGodownItems = [] } = useQuery({
         queryKey: ['godown-all-items'],
-        queryFn: () => fetch('/api/master-products', { credentials: 'include' }).then(r => r.json()),
-        select: (data) => (Array.isArray(data) ? data : []).filter(item => item.image),
+        queryFn: () => fetch('/api/master-products', { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load settings'); return r.json(); }),
+        select: (data) => (Array.isArray(data) ? data : []).filter(item => item.image && item.status === 'approved'),
     });
 
     // Fetch currently featured item IDs
-    const { data: featuredItems = [] } = useQuery({
+    const { data: featuredItems = [], isLoading: loadingFeatured, isError: featuredError } = useQuery({
         queryKey: ['featured-items-admin'],
-        queryFn: () => fetch('/api/settings/featured-items', { credentials: 'include' }).then(r => r.json()),
+        queryFn: () => fetch('/api/settings/featured-items', { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load settings'); return r.json(); }),
     });
 
-    useEffect(() => {
-        if (settings) {
-            setNavbarMsg({ line1: settings.line1 || '', line2: settings.line2 || '' });
-        }
-    }, [settings]);
-
-    useEffect(() => {
-        if (featuredItems.length > 0) {
-            setSelectedItemIds(featuredItems.map(item => item._id));
-        }
-    }, [featuredItems]);
+    const navbarMsg = navbarDraft || { line1: settings?.line1 || '', line2: settings?.line2 || '' };
+    const selectedItemIds = featuredDraft || featuredItems.map(item => item._id);
 
     const handleSettingsSubmit = async (e) => {
         e.preventDefault();
@@ -72,16 +65,22 @@ const AdminSettings = () => {
                 body: JSON.stringify(navbarMsg)
             });
             const data = await res.json();
-            if (res.ok) toast.success("Navbar message updated successfully!");
+            if (res.ok) {
+                await invalidateAdminWorkspace(queryClient, ['content']);
+                setNavbarMsg(null);
+                toast.success("Header message updated");
+            }
             else toast.error(data.message || 'Failed to update settings');
-        } catch (err) { toast.error("Error updating settings."); }
+        } catch { toast.error("Error updating settings."); }
         finally { toast.dismiss(loadingToast); setSavingSettings(false); }
     };
 
     const toggleItem = (itemId) => {
-        setSelectedItemIds(prev =>
-            prev.includes(itemId) ? prev.filter(id => id !== itemId) : [...prev, itemId]
-        );
+        if (savingFeatured) return;
+        setSelectedItemIds(previous => {
+            const selected = previous || featuredItems.map(item => item._id);
+            return selected.includes(itemId) ? selected.filter(id => id !== itemId) : selected.length < 24 ? [...selected, itemId] : selected;
+        });
     };
 
     const handleSaveFeatured = async () => {
@@ -95,17 +94,17 @@ const AdminSettings = () => {
             });
             if (res.ok) {
                 toast.success("Featured items updated!");
-                queryClient.invalidateQueries({ queryKey: ['featured-items-admin'] });
-                queryClient.invalidateQueries({ queryKey: ['featured-carousel'] });
+                await invalidateAdminWorkspace(queryClient, ['content']);
+                setSelectedItemIds(null);
             } else {
                 toast.error("Failed to update featured items.");
             }
-        } catch (err) { toast.error("Error saving featured items."); }
+        } catch { toast.error("Error saving featured items."); }
         finally { toast.dismiss(loadingToast); setSavingFeatured(false); }
     };
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#F8FAFC] flex flex-col font-sans">
+        <div className="admin-page font-sans">
 
             {/* ─── NATIVE HEADER ─── */}
             <div className="bg-white px-4 py-3 border-b border-slate-100 flex items-center gap-3 sticky top-0 z-50 shadow-sm">
@@ -118,6 +117,7 @@ const AdminSettings = () => {
                 <span className="text-base font-extrabold text-slate-900 tracking-tight">App Settings</span>
             </div>
 
+            {(settingsError || featuredError) && <div role="alert" className="admin-toolbar text-rose-700 text-sm">Some settings could not be loaded. Refresh before saving.</div>}
             <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-7xl mx-auto w-full space-y-6">
 
                 {/* ─── Navbar Message Section ─── */}
@@ -140,7 +140,7 @@ const AdminSettings = () => {
                             </div>
                         </div>
                         <div className="pt-4 border-t border-gray-100">
-                            <button type="submit" disabled={savingSettings} className={`${btnPrimaryClasses} w-full py-3`}>
+                            <button type="submit" disabled={savingSettings || loadingSettings || settingsError} className={`${btnPrimaryClasses} w-full py-3`}>
                                 {savingSettings ? 'Saving...' : 'Update Message'}
                             </button>
                         </div>
@@ -202,7 +202,7 @@ const AdminSettings = () => {
                         <div className="mt-4 pt-4 border-t border-gray-100">
                             <button
                                 onClick={handleSaveFeatured}
-                                disabled={savingFeatured}
+                                disabled={savingFeatured || loadingFeatured || featuredError}
                                 className={`${btnPrimaryClasses} w-full py-3`}
                             >
                                 {savingFeatured ? 'Saving...' : `Save Featured Items (${selectedItemIds.length})`}

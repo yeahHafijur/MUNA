@@ -1,14 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from 'react-toastify';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '../../utils/cropImage';
 import GodownMultiImportModal from '../../components/GodownMultiImportModal';
+import { Plus, Warehouse, History } from 'lucide-react';
+import { adminPageNumber, invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 
 /* ─── Premium Crisp Icons ─── */
-const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
 const IconStock = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0l-3-3m3 3l3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" /></svg>;
 const IconEye = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>;
 const IconEyeOff = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>;
@@ -26,18 +27,30 @@ const ACTION_LABELS = {
     image_changed: { label: 'Image Changed', color: 'bg-amber-100 text-amber-800', icon: '🖼️' },
 };
 
-const AdminCatalog = () => {
+const CatalogEditor = () => {
     const { shopId } = useParams();
     const { token, user } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const location = useLocation();
+    const [params, setParams] = useSearchParams();
+    const updateView = (key, value, resetPage = false) => setParams(previous => {
+        const next = new URLSearchParams(previous);
+        if (resetPage) next.delete('page');
+        value ? next.set(key, String(value)) : next.delete(key);
+        return next;
+    }, { replace: true, state: location.state });
 
     // ── State ──
-    const [selectedCat, setSelectedCat] = useState(null);
-    const [search, setSearch] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
-    const [page, setPage] = useState(1);
-    const [showAuditLog, setShowAuditLog] = useState(false);
+    const selectedCat = params.get('category') || null;
+    const search = params.get('q') || '';
+    const [debouncedSearch, setDebouncedSearch] = useState(search);
+    const page = adminPageNumber(params.get('page'));
+    const showAuditLog = params.get('audit') === '1';
+    const setSelectedCat = value => updateView('category', value, true);
+    const setSearch = value => updateView('q', value, true);
+    const setPage = value => updateView('page', typeof value === 'function' ? value(page) : value);
+    const setShowAuditLog = value => updateView('audit', value ? '1' : '');
     const [showMultiImportModal, setShowMultiImportModal] = useState(false);
 
     // Category modal
@@ -77,13 +90,12 @@ const AdminCatalog = () => {
     useEffect(() => {
         const timer = setTimeout(() => {
             setDebouncedSearch(search);
-            setPage(1);
         }, 400);
         return () => clearTimeout(timer);
     }, [search]);
 
     // ── Fetch products ──
-    const { data: prodData, isLoading: prodsLoading } = useQuery({
+    const { data: prodData, isLoading: prodsLoading, isError: productsError, refetch: retryProducts } = useQuery({
         queryKey: ['admin-catalog-products', shopId, page, debouncedSearch, selectedCat],
         queryFn: async () => {
             const params = new URLSearchParams({ page, limit: 50 });
@@ -102,7 +114,6 @@ const AdminCatalog = () => {
     const products = prodData?.products || [];
     const totalPages = prodData?.totalPages || 1;
     const totalProducts = prodData?.total || 0;
-    const shopName = prodData?.shop?.name || 'Shop';
 
     // ── Fetch categories ──
     const { data: categories = [] } = useQuery({
@@ -134,9 +145,7 @@ const AdminCatalog = () => {
 
     // ── Helpers ──
     const invalidate = () => {
-        queryClient.invalidateQueries({ queryKey: ['admin-catalog-products', shopId] });
-        queryClient.invalidateQueries({ queryKey: ['admin-catalog-categories', shopId] });
-        queryClient.invalidateQueries({ queryKey: ['admin-catalog-audit', shopId] });
+        return invalidateAdminWorkspace(queryClient, ['catalog', 'categories']);
     };
 
     const getCatName = (catId) => {
@@ -147,7 +156,7 @@ const AdminCatalog = () => {
     };
 
     const getProductCatId = (p) => typeof p.category === 'object' ? (p.category?._id || p.category) : p.category;
-    const getCatCount = (catId) => products.filter(p => getProductCatId(p) === catId).length;
+    const getCatCount = (catId) => categories.find(category => category._id === catId)?.productCount ?? 0;
 
     // ══════════════════════════════════════
     //  CATEGORY HANDLERS
@@ -317,9 +326,10 @@ const AdminCatalog = () => {
         if (!window.confirm(`Delete "${p.name}"?`)) return;
         if (navigator.vibrate) navigator.vibrate(50);
         try {
-            await fetch(`/api/admin/catalog/products/${p._id}`, {
+            const response = await fetch(`/api/admin/catalog/products/${p._id}`, {
                 method: 'DELETE'
             });
+            if (!response.ok) throw new Error('Delete failed');
             invalidate();
             toast.success("Product deleted");
         } catch { toast.error('Error deleting product'); }
@@ -354,36 +364,14 @@ const AdminCatalog = () => {
     // ══════════════════════════════════════
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#F8FAFC] flex flex-col font-sans">
+        <div className="admin-page font-sans">
 
             {/* ─── HEADER ─── */}
-            <div className="bg-white px-4 py-3 border-b border-slate-100 flex items-center justify-between sticky top-0 z-50 shadow-sm">
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => { if (navigator.vibrate) navigator.vibrate(40); navigate('/admin/shops'); }}
-                        className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-slate-700 active:scale-95 transition-transform"
-                    >
-                        <IconBack />
-                    </button>
-                    <div className="flex flex-col">
-                        <span className="text-base font-extrabold text-slate-900 tracking-tight leading-tight">Catalog Manager</span>
-                        <span className="text-[11px] font-bold text-amber-600 truncate max-w-[180px]">{shopName}</span>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => setShowAuditLog(!showAuditLog)}
-                        className={`px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 border ${showAuditLog ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-500 border-slate-200'}`}
-                    >
-                        📋 Logs
-                    </button>
-                    <button className="px-3 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all" onClick={() => setShowMultiImportModal(true)}>
-                        ⬇️ Import Multiple
-                    </button>
-                    <button className="px-4 py-2 bg-amber-400 text-amber-950 rounded-xl text-[12px] font-black shadow-[0_4px_14px_rgba(251,191,36,0.3)] active:scale-95 transition-transform" onClick={openAddProd}>
-                        + Add Item
-                    </button>
-                </div>
+            <div className="admin-toolbar">
+                <h1 className="text-base font-extrabold mr-auto">Products <span className="hidden sm:inline text-xs text-slate-500">({totalProducts})</span></h1>
+                <button className="admin-icon-button" aria-label="Activity log" title="Activity log" aria-pressed={showAuditLog} onClick={() => setShowAuditLog(!showAuditLog)}><History size={17} /></button>
+                <button className="admin-icon-button" aria-label="Import" title="Import from Godown" onClick={() => setShowMultiImportModal(true)}><Warehouse size={17} /></button>
+                <button className="admin-button primary" aria-label="Add product" onClick={openAddProd}><Plus size={15} />Add item</button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24 max-w-7xl mx-auto w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -419,11 +407,11 @@ const AdminCatalog = () => {
                     </div>
                 )}
 
-                <div className="flex flex-col md:flex-row gap-6">
+                <div className="flex flex-col xl:flex-row gap-6">
 
                     {/* ── CATEGORY SIDEBAR (Desktop) ── */}
-                    <div className="hidden md:block w-64 shrink-0 space-y-1">
-                        <button className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-[16px] text-[14px] font-black transition-all ${!selectedCat ? 'bg-slate-900 text-white shadow-md' : 'hover:bg-slate-50 text-slate-600'}`} onClick={() => { setSelectedCat(null); setPage(1); }}>
+                    <div className="hidden xl:block w-56 shrink-0 space-y-1">
+                        <button className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-[16px] text-[14px] font-black transition-all ${!selectedCat ? 'bg-slate-900 text-white shadow-md' : 'hover:bg-slate-50 text-slate-600'}`} onClick={() => { setSelectedCat(null); }}>
                             📦 All Items <span className="ml-auto text-[10px] font-bold opacity-60 bg-white/20 px-2 py-0.5 rounded-md">{totalProducts}</span>
                         </button>
                         <div className="my-2 border-t border-slate-100"></div>
@@ -433,7 +421,7 @@ const AdminCatalog = () => {
                         </div>
                         {categories.map((cat, idx) => (
                             <div key={cat._id} className="group relative">
-                                <button className={`w-full flex items-center gap-3 px-4 py-3 rounded-[16px] text-[13px] font-bold transition-all pr-24 ${selectedCat === cat._id ? 'bg-amber-100 text-amber-900' : 'hover:bg-slate-50 text-slate-700'}`} onClick={() => { setSelectedCat(cat._id); setPage(1); }}>
+                                <button className={`w-full flex items-center gap-3 px-4 py-3 rounded-[16px] text-[13px] font-bold transition-all pr-24 ${selectedCat === cat._id ? 'bg-amber-100 text-amber-900' : 'hover:bg-slate-50 text-slate-700'}`} onClick={() => { setSelectedCat(cat._id); }}>
                                     {cat.image ? <img src={cat.image} className="w-6 h-6 rounded-lg object-cover" loading="lazy" alt="" /> : '🏷'}
                                     <span className="truncate">{cat.name}</span>
                                     <span className="ml-auto text-[10px] font-black opacity-50">{getCatCount(cat._id)}</span>
@@ -451,14 +439,14 @@ const AdminCatalog = () => {
                     <div className="flex-1">
 
                         {/* Mobile Category Chips */}
-                        <div className="md:hidden flex items-center justify-between mb-2 px-1">
+                        <div className="xl:hidden flex items-center justify-between mb-2 px-1">
                             <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Categories</span>
                             <button onClick={openAddCat} className="text-amber-500 text-[11px] font-black uppercase tracking-wider bg-amber-50 px-2 py-0.5 rounded-md">+ Add</button>
                         </div>
-                        <div className="md:hidden flex gap-2 overflow-x-auto pb-4 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                            <button className={`shrink-0 px-5 py-2.5 rounded-xl text-[12px] font-black whitespace-nowrap transition-all border ${!selectedCat ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-100 text-slate-600 shadow-sm'}`} onClick={() => { setSelectedCat(null); setPage(1); }}>All Items</button>
+                        <div className="xl:hidden flex gap-2 overflow-x-auto pb-4 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                            <button className={`shrink-0 px-5 py-2.5 rounded-xl text-[12px] font-black whitespace-nowrap transition-all border ${!selectedCat ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-100 text-slate-600 shadow-sm'}`} onClick={() => { setSelectedCat(null); }}>All Items</button>
                             {categories.map(cat => (
-                                <button onDoubleClick={() => openEditCat(cat)} key={cat._id} className={`shrink-0 px-5 py-2.5 rounded-xl text-[12px] font-black whitespace-nowrap transition-all border ${selectedCat === cat._id ? 'bg-amber-400 text-amber-950 border-amber-400' : 'bg-white border-slate-100 text-slate-600 shadow-sm'}`} onClick={() => { setSelectedCat(cat._id); setPage(1); }}>{cat.name}</button>
+                                <button onDoubleClick={() => openEditCat(cat)} key={cat._id} className={`shrink-0 px-5 py-2.5 rounded-xl text-[12px] font-black whitespace-nowrap transition-all border ${selectedCat === cat._id ? 'bg-amber-400 text-amber-950 border-amber-400' : 'bg-white border-slate-100 text-slate-600 shadow-sm'}`} onClick={() => { setSelectedCat(cat._id); }}>{cat.name}</button>
                             ))}
                         </div>
 
@@ -466,7 +454,9 @@ const AdminCatalog = () => {
                         <input className="w-full mb-6 py-4 px-5 bg-white border border-slate-100 rounded-[16px] text-sm font-bold text-slate-900 focus:border-amber-400 focus:ring-4 focus:ring-amber-50 outline-none transition-all shadow-sm placeholder:text-slate-400" placeholder="Search catalog..." value={search} onChange={e => setSearch(e.target.value)} />
 
                         {/* Loading State */}
-                        {prodsLoading ? (
+                        {productsError ? (
+                            <div role="alert" className="admin-empty"><p>Could not load this catalogue.</p><button className="admin-button" onClick={() => retryProducts()}>Try again</button></div>
+                        ) : prodsLoading ? (
                             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
                                 {[...Array(8)].map((_, i) => (
                                     <div key={i} className="bg-white rounded-[24px] border border-slate-100 overflow-hidden animate-pulse">
@@ -714,8 +704,7 @@ const AdminCatalog = () => {
                 isOpen={showMultiImportModal} 
                 onClose={() => setShowMultiImportModal(false)} 
                 onSuccess={() => {
-                    queryClient.invalidateQueries(['admin-catalog-products']);
-                    queryClient.invalidateQueries(['admin-catalog-stats']);
+                    invalidate();
                 }} 
                 shopId={shopId} 
             />
@@ -723,4 +712,7 @@ const AdminCatalog = () => {
     );
 };
 
-export default AdminCatalog;
+export default function AdminCatalog() {
+    const { shopId } = useParams();
+    return <CatalogEditor key={shopId} />;
+}

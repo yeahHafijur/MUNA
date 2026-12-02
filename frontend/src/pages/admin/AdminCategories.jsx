@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
+import { invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 
 /* ─── Icons ─── */
 const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
@@ -36,6 +37,7 @@ const AdminCategories = () => {
         queryFn: async () => {
             const res = await fetch('/api/shop-categories', { credentials: 'include' });
             const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Could not load data');
             return Array.isArray(data) ? data : [];
         }
     });
@@ -45,6 +47,7 @@ const AdminCategories = () => {
         queryFn: async () => {
             const res = await fetch('/api/categories/global', { credentials: 'include' });
             const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Could not load data');
             return Array.isArray(data) ? data : [];
         }
     });
@@ -60,10 +63,10 @@ const AdminCategories = () => {
             const res = await fetch(url, { credentials: 'include',  method: editingShopCat ? 'PUT' : 'POST', body: fd });
             if (res.ok) {
                 setShopCatForm({ name: '', image: null, imagePreview: '' }); setEditingShopCat(null);
-                queryClient.invalidateQueries({ queryKey: ['shop-categories'] });
+                invalidateAdminWorkspace(queryClient, ['categories', 'shops']);
                 toast.success(editingShopCat ? "Category updated!" : "Category added!");
             } else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error saving category."); }
+        } catch { toast.error("Error saving category."); }
         setSavingShopCat(false);
     };
 
@@ -71,9 +74,9 @@ const AdminCategories = () => {
         if (!window.confirm('Delete this shop category?')) return;
         try {
             const res = await fetch(`/api/shop-categories/${id}`, { method: 'DELETE' });
-            if (res.ok) queryClient.invalidateQueries({ queryKey: ['shop-categories'] });
+            if (res.ok) invalidateAdminWorkspace(queryClient, ['categories', 'shops']);
             else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error deleting category."); }
+        } catch { toast.error("Error deleting category."); }
     };
 
     const handleItemCatSubmit = async (e) => {
@@ -87,10 +90,10 @@ const AdminCategories = () => {
             const res = await fetch(url, { credentials: 'include',  method: editingItemCat ? 'PUT' : 'POST', body: fd });
             if (res.ok) {
                 setItemCatForm({ name: '', image: null, imagePreview: '' }); setEditingItemCat(null);
-                queryClient.invalidateQueries({ queryKey: ['global-item-categories'] });
+                invalidateAdminWorkspace(queryClient, ['categories', 'shops']);
                 toast.success(editingItemCat ? "Category updated!" : "Category added!");
             } else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error saving category."); }
+        } catch { toast.error("Error saving category."); }
         setSavingItemCat(false);
     };
 
@@ -98,13 +101,13 @@ const AdminCategories = () => {
         if (!window.confirm('Delete this global item category?')) return;
         try {
             const res = await fetch(`/api/categories/${id}`, { method: 'DELETE' });
-            if (res.ok) queryClient.invalidateQueries({ queryKey: ['global-item-categories'] });
+            if (res.ok) invalidateAdminWorkspace(queryClient, ['categories', 'shops']);
             else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error deleting category."); }
+        } catch { toast.error("Error deleting category."); }
     };
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#F8FAFC] flex flex-col font-sans">
+        <div className="admin-page font-sans">
 
             {/* ─── NATIVE HEADER ─── */}
             <div className="bg-white px-4 py-3 border-b border-slate-100 flex items-center gap-3 sticky top-0 z-50 shadow-sm">

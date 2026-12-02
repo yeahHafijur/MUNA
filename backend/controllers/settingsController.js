@@ -4,11 +4,12 @@ const Settings = require('../models/Settings');
 const getNavbarMessage = async (req, res) => {
     try {
         let setting = await Settings.findOne({ key: 'navbarMessage' });
+        const configured = !!setting;
         if (!setting) {
             // Default fallback
             setting = { value: { line1: 'Your local market,', line2: 'delivered in minutes ⚡' } };
         }
-        res.status(200).json(setting.value);
+        res.status(200).json({ ...setting.value, configured });
     } catch (error) {
         console.error("Error fetching navbar message:", error);
         res.status(500).json({ message: "Server error" });
@@ -19,17 +20,20 @@ const getNavbarMessage = async (req, res) => {
 const updateNavbarMessage = async (req, res) => {
     try {
         const { line1, line2 } = req.body;
+        if (![line1, line2].every(value => typeof value === 'string' && value.trim().length <= 100)) {
+            return res.status(400).json({ message: 'Header lines must be text of at most 100 characters' });
+        }
         
         let setting = await Settings.findOne({ key: 'navbarMessage' });
         
         if (setting) {
-            setting.value = { line1, line2 };
+            setting.value = { line1: line1.trim(), line2: line2.trim() };
             setting.markModified('value');
             await setting.save();
         } else {
             setting = await Settings.create({
                 key: 'navbarMessage',
-                value: { line1, line2 }
+                value: { line1: line1.trim(), line2: line2.trim() }
             });
         }
         
@@ -49,7 +53,7 @@ const getFeaturedItems = async (req, res) => {
             return res.status(200).json([]);
         }
         // Fetch actual product data for the stored IDs
-        const products = await MasterProduct.find({ _id: { $in: setting.value } });
+        const products = await MasterProduct.find({ _id: { $in: setting.value }, status: 'approved' });
         // Maintain the saved order
         const ordered = setting.value
             .map(id => products.find(p => p._id.toString() === id.toString()))
@@ -65,15 +69,22 @@ const getFeaturedItems = async (req, res) => {
 const updateFeaturedItems = async (req, res) => {
     try {
         const { itemIds } = req.body; // Array of master product IDs
+        const mongoose = require('mongoose');
+        if (!Array.isArray(itemIds) || itemIds.length > 24 || !itemIds.every(id => mongoose.isObjectIdOrHexString(id))) {
+            return res.status(400).json({ message: 'Select up to 24 valid Godown products' });
+        }
+        const ids = [...new Set(itemIds.map(String))];
+        const approved = await require('../models/MasterProduct').countDocuments({ _id: { $in: ids }, status: 'approved' });
+        if (approved !== ids.length) return res.status(400).json({ message: 'Only approved Godown products can be featured' });
         let setting = await Settings.findOne({ key: 'featuredItems' });
         if (setting) {
-            setting.value = itemIds || [];
+            setting.value = ids;
             setting.markModified('value');
             await setting.save();
         } else {
             setting = await Settings.create({
                 key: 'featuredItems',
-                value: itemIds || []
+                value: ids
             });
         }
         res.status(200).json({ message: "Featured items updated", data: setting.value });

@@ -50,7 +50,7 @@ const AdminBroadcast = () => {
                 setTitle('');
                 setMessage('');
             }
-        } catch (err) {
+        } catch {
             toast.error('Network error. Please try again.');
         } finally {
             setSending(false);
@@ -60,7 +60,7 @@ const AdminBroadcast = () => {
     const canSend = title.trim().length > 0 && message.trim().length > 0;
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
+        <div className="admin-page-scroll bg-[#F8FAFC] font-sans">
 
             {/* ─── HEADER ─── */}
             <div className="bg-white px-4 pt-6 pb-4 flex items-center gap-3 shadow-sm sticky top-0 z-50">

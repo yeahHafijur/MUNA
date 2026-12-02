@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
+import { Plus, Search } from 'lucide-react';
+import { adminPageNumber, adminShopPath, invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 
 /* ─── Icons ─── */
 const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
@@ -16,6 +18,17 @@ const AdminShops = () => {
     const { token, user } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const location = useLocation();
+    const [params, setParams] = useSearchParams();
+    const search = params.get('q') || '';
+    const status = params.get('status') || 'all';
+    const selectedShopId = params.get('shopId');
+    const updateFilters = changes => setParams(previous => {
+        const next = new URLSearchParams(previous);
+        next.delete('page');
+        for (const [key, value] of Object.entries(changes)) value ? next.set(key, value) : next.delete(key);
+        return next;
+    }, { replace: true });
 
     const [editingShop, setEditingShop] = useState(null);
     const [editFormData, setEditFormData] = useState({
@@ -30,15 +43,29 @@ const AdminShops = () => {
         if (user?.role !== 'super_admin') navigate('/');
     }, [token, user, navigate]);
 
-    const { data: shops = [], isLoading } = useQuery({
-        queryKey: ['admin-shops'],
+    const { data: shops = [], isLoading, isError, refetch } = useQuery({
+        queryKey: ['admin-shops', user?._id],
         queryFn: async () => {
             const res = await fetch('/api/shops/admin/all', { credentials: 'include',   });
             const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Could not load shops');
             return Array.isArray(data) ? data : [];
         },
         enabled:  user?.role === 'super_admin'
     });
+
+    const filteredShops = shops.filter(shop => {
+        if (selectedShopId && shop._id !== selectedShopId) return false;
+        if (status === 'active' && shop.isActive === false) return false;
+        if (status === 'inactive' && shop.isActive !== false) return false;
+        if (status === 'open' && (shop.isActive === false || !shop.isOpen)) return false;
+        if (status === 'closed' && (shop.isActive === false || shop.isOpen)) return false;
+        return !search || [shop.name, shop.address, shop.category, shop.vendorId?.name, shop.vendorId?.email, shop.vendorId?.phone].some(value => String(value || '').toLowerCase().includes(search.toLowerCase()));
+    });
+    const pageCount = Math.max(1, Math.ceil(filteredShops.length / 20));
+    const currentPage = Math.min(adminPageNumber(params.get('page')), pageCount);
+    const visibleShops = filteredShops.slice((currentPage - 1) * 20, currentPage * 20);
+    const directoryState = { shopDirectory: location.pathname + location.search };
 
     const { data: shopCategories = [], refetch: refetchCategories } = useQuery({
         queryKey: ['admin-shop-categories', editingShop?._id],
@@ -56,7 +83,7 @@ const AdminShops = () => {
         setEditFormData({
             name: shop.name || '', address: shop.address || '', category: shop.category || '',
             udyamNumber: shop.udyamNumber || '',
-            lat: shop.location?.coordinates[1] || '', lng: shop.location?.coordinates[0] || '',
+            lat: shop.location?.coordinates?.[1] ?? '', lng: shop.location?.coordinates?.[0] ?? '',
             image: null, imagePreview: shop.image || '',
             vendorName: shop.vendorId?.name || '', vendorEmail: shop.vendorId?.email || '', vendorPhone: shop.vendorId?.phone || '',
             openTime: shop.autoSchedule?.openTime || '09:00', closeTime: shop.autoSchedule?.closeTime || '21:00'
@@ -96,10 +123,10 @@ const AdminShops = () => {
                     if (!imgRes.ok) toast.warning("Text updated but image upload failed.");
                 }
                 setEditingShop(null);
-                queryClient.invalidateQueries({ queryKey: ['admin-shops'] });
+                invalidateAdminWorkspace(queryClient, ['shops']);
                 toast.success("Shop updated!");
             } else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error updating shop."); }
+        } catch { toast.error("Error updating shop."); }
         finally { toast.dismiss(loadingToast); }
     };
 
@@ -111,29 +138,29 @@ const AdminShops = () => {
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify({ isActive: !shop.isActive })
             });
-            if (res.ok) queryClient.invalidateQueries({ queryKey: ['admin-shops'] });
+            if (res.ok) invalidateAdminWorkspace(queryClient, ['shops']);
             else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error toggling status."); }
+        } catch { toast.error("Error toggling status."); }
     };
 
     const handleDeleteShop = async (shopId) => {
-        if (!window.confirm("Are you SURE you want to completely DELETE this shop? This will erase all its products and categories permanently!")) return;
+        if (!window.confirm('Remove this shop from MUNA? Completed order history will be kept. Active orders must be resolved first.')) return;
         try {
-            const loadingToast = toast.loading("Deleting shop...");
+            const loadingToast = toast.loading('Removing shop...');
             const res = await fetch(`/api/shops/${shopId}`, {
                 method: 'DELETE',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             toast.dismiss(loadingToast);
             if (res.ok) {
-                toast.success("Shop deleted successfully!");
+                toast.success('Shop removed successfully');
                 if (editingShop?._id === shopId) setEditingShop(null);
-                queryClient.invalidateQueries({ queryKey: ['admin-shops'] });
+                invalidateAdminWorkspace(queryClient, ['shops']);
             } else {
                 const d = await res.json();
                 toast.error(d.message || "Failed to delete");
             }
-        } catch (error) {
+        } catch {
             toast.error("Error deleting shop.");
         }
     };
@@ -169,7 +196,7 @@ const AdminShops = () => {
                 const d = await res.json();
                 toast.error(d.message || "Failed to add category");
             }
-        } catch(err) {
+        } catch {
             toast.error("Error adding category");
         } finally {
             setSavingCat(false);
@@ -189,13 +216,13 @@ const AdminShops = () => {
                 const d = await res.json();
                 toast.error(d.message || "Failed to delete");
             }
-        } catch(err) {
+        } catch {
             toast.error("Error deleting");
         }
     };
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#F8FAFC] flex flex-col font-sans">
+        <div className="admin-page font-sans">
 
             {/* ─── NATIVE HEADER ─── */}
             <div className="bg-white px-4 py-3 border-b border-slate-100 flex items-center gap-3 sticky top-0 z-50 shadow-sm">
@@ -209,18 +236,28 @@ const AdminShops = () => {
                 <span className="ml-auto bg-white border border-gray-200 text-gray-700 text-xs font-bold px-3 py-1 rounded-full">{shops.length}</span>
             </div>
 
+            <div className="admin-toolbar">
+                <label className="admin-search-field"><Search size={16} /><input aria-label="Search shop directory" value={search} onChange={event => updateFilters({ q: event.target.value })} placeholder="Shop, owner, phone or address..." /></label>
+                <select aria-label="Shop status" value={status} onChange={event => updateFilters({ status: event.target.value })}>
+                    <option value="all">All shops</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="open">Open now</option><option value="closed">Closed</option>
+                </select>
+                <Link className="admin-button primary" to="/admin/onboard"><Plus size={15} />Add vendor</Link>
+                {(search || status !== 'all' || selectedShopId) && <button className="admin-button" onClick={() => setParams({})}>Clear filters</button>}
+            </div>
             <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-7xl mx-auto w-full">
                 {isLoading ? (
                     <div className="p-12 text-center text-sm font-bold text-gray-400">Loading shops...</div>
-                ) : shops.length === 0 ? (
-                    <div className="p-12 text-center text-sm font-bold text-gray-400">No shops registered yet.</div>
+                ) : isError ? (
+                    <div className="admin-empty" role="alert"><p>Could not load the shop directory.</p><button className="admin-button" onClick={() => refetch()}>Try again</button></div>
+                ) : filteredShops.length === 0 ? (
+                    <div className="p-12 text-center text-sm font-bold text-gray-400">No shops match this view.</div>
                 ) : (
                     <div className="space-y-3">
-                        {shops.map(shop => (
+                        {visibleShops.map(shop => (
                             <div key={shop._id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="flex-1 min-w-0">
-                                        <div className="text-sm font-black text-slate-900 truncate">{shop.name}</div>
+                                        <Link to={adminShopPath(shop._id, "profile")} state={directoryState} className="text-sm font-black text-slate-900 truncate block hover:underline">{shop.name}</Link>
                                         <div className="text-xs font-medium text-slate-500 mt-0.5 truncate">{shop.address}</div>
                                         <div className="flex items-center gap-2 mt-2">
                                             {!shop.isActive ? (
@@ -236,7 +273,8 @@ const AdminShops = () => {
                                     </div>
                                     <div className="flex flex-col gap-2 shrink-0">
                                         <button onClick={() => handleEditClick(shop)} className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 active:scale-95 transition-all">Edit</button>
-                                        <button onClick={() => navigate(`/admin/catalog/${shop._id}`)} className="px-3 py-1.5 bg-amber-400 border border-amber-400 rounded-lg text-xs font-bold text-amber-950 hover:bg-amber-500 active:scale-95 transition-all shadow-sm">Catalogue</button>
+                                        <Link to={adminShopPath(shop._id)} state={directoryState} className="px-3 py-1.5 bg-amber-400 border border-amber-400 rounded-lg text-xs font-bold text-amber-950 hover:bg-amber-500 active:scale-95 transition-all shadow-sm text-center">Catalogue</Link>
+                                        <Link to={adminShopPath(shop._id, "orders")} state={directoryState} className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 text-center">Orders</Link>
                                         <button onClick={() => handleToggleActive(shop)} className={`px-3 py-1.5 border rounded-lg text-xs font-bold active:scale-95 transition-all ${shop.isActive ? 'bg-white border-red-200 text-red-600 hover:bg-red-50' : 'bg-white border-emerald-200 text-emerald-600 hover:bg-emerald-50'}`}>
                                             {shop.isActive ? 'Deactivate' : 'Activate'}
                                         </button>
@@ -247,6 +285,8 @@ const AdminShops = () => {
                     </div>
                 )}
             </div>
+
+            {pageCount > 1 && <nav aria-label="Shop pages" className="admin-pagination"><button className="admin-button" disabled={currentPage <= 1} onClick={() => updateFilters({ page: String(currentPage - 1) })}>Previous</button><span>{filteredShops.length} shops / Page {currentPage} of {pageCount}</span><button className="admin-button" disabled={currentPage >= pageCount} onClick={() => updateFilters({ page: String(currentPage + 1) })}>Next</button></nav>}
 
             {/* ─── EDIT SHOP MODAL ─── */}
             {editingShop && (
@@ -274,7 +314,7 @@ const AdminShops = () => {
                                 <div className="space-y-3">
                                     <div><label className={labelClasses}>Owner Name</label><input type="text" name="vendorName" className={inputClasses} value={editFormData.vendorName} onChange={handleEditChange} /></div>
                                     <div className="grid grid-cols-2 gap-4">
-                                        <div><label className={labelClasses}>Email</label><input type="email" name="vendorEmail" className={inputClasses} value={editFormData.vendorEmail} onChange={handleEditChange} /></div>
+                                        <div><label className={labelClasses}>Email</label><input type="email" name="vendorEmail" readOnly title="Sign-in email cannot be changed" className={inputClasses} value={editFormData.vendorEmail} onChange={handleEditChange} /></div>
                                         <div><label className={labelClasses}>Phone</label><input type="tel" name="vendorPhone" className={inputClasses} value={editFormData.vendorPhone} onChange={handleEditChange} /></div>
                                     </div>
                                 </div>
@@ -299,7 +339,7 @@ const AdminShops = () => {
 
                             <div className="pt-4 flex flex-col gap-3 border-t border-gray-100">
                                 <button type="submit" className={`${btnPrimaryClasses} w-full py-3`}>Save Changes</button>
-                                <button type="button" onClick={() => handleDeleteShop(editingShop._id)} className="w-full py-3 px-6 bg-red-50 text-red-600 rounded-lg text-sm font-bold hover:bg-red-100 active:scale-95 transition-all">Delete Shop</button>
+                                <button type="button" onClick={() => handleDeleteShop(editingShop._id)} className="w-full py-3 px-6 bg-red-50 text-red-600 rounded-lg text-sm font-bold hover:bg-red-100 active:scale-95 transition-all">Remove Shop</button>
                             </div>
                         </form>
 

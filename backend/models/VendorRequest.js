@@ -31,6 +31,10 @@ const vendorRequestSchema = new mongoose.Schema({
         enum: ['pending', 'contacted', 'approved', 'rejected'],
         default: 'pending'
     },
+    shopId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Shop'
+    },
     vendorEmail: {
         type: String,
         trim: true
@@ -66,5 +70,7 @@ const vendorRequestSchema = new mongoose.Schema({
         default: ''
     }
 }, { timestamps: true });
+
+vendorRequestSchema.index({ status: 1, createdAt: -1 });
 
 module.exports = mongoose.model('VendorRequest', vendorRequestSchema);

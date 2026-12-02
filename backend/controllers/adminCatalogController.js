@@ -2,6 +2,7 @@ const Product = require('../models/Product');
 const Shop = require('../models/Shop');
 const ItemCategory = require('../models/ItemCategory');
 const AuditLog = require('../models/AuditLog');
+const mongoose = require('mongoose');
 
 // ── Helper: Create audit log entry ──
 const logAction = async (adminId, shopId, action, targetId, targetName, details = null) => {
@@ -31,13 +32,19 @@ const getShopProducts = async (req, res) => {
     try {
         const { shopId } = req.params;
         const { search, categoryId } = req.query;
+        if (!mongoose.isObjectIdOrHexString(shopId)) return res.status(400).json({ message: 'Invalid shop ID' });
         const { page, limit } = clampPagination(req.query.page, req.query.limit, 50, 100);
 
         const shop = await Shop.findById(shopId).lean();
         if (!shop) return res.status(404).json({ message: "Shop not found" });
 
         const filter = { shopId };
-        if (categoryId) filter.category = categoryId;
+        if (categoryId) {
+            if (!mongoose.isObjectIdOrHexString(categoryId)) return res.status(400).json({ message: 'Invalid category ID' });
+            const category = await ItemCategory.findOne({ _id: categoryId, shopId }).lean();
+            if (!category) return res.status(400).json({ message: 'Category does not belong to this shop' });
+            filter.category = { $in: [category._id, String(category._id), category.name] };
+        }
         if (search && search.length <= 100) {
             filter.name = { $regex: escapeRegex(String(search)), $options: 'i' };
         }
@@ -45,13 +52,12 @@ const getShopProducts = async (req, res) => {
         const skip = (page - 1) * limit;
         const total = await Product.countDocuments(filter);
         const products = await Product.find(filter)
-            .sort({ inStock: -1, createdAt: -1 })
+            .sort({ inStock: -1, createdAt: -1, _id: -1 })
             .skip(skip)
             .limit(limit)
             .lean();
 
         // Populate category names
-        const mongoose = require('mongoose');
         const categoryIds = products
             .map(p => p.category)
             .filter(c => mongoose.Types.ObjectId.isValid(c));
@@ -312,8 +318,18 @@ const toggleVisibility = async (req, res) => {
 const getShopCategories = async (req, res) => {
     try {
         const { shopId } = req.params;
-        const categories = await ItemCategory.find({ shopId }).sort({ sortOrder: 1, name: 1 });
-        res.status(200).json(categories);
+        if (!mongoose.isObjectIdOrHexString(shopId)) return res.status(400).json({ message: 'Invalid shop ID' });
+        const [categories, counts] = await Promise.all([
+            ItemCategory.find({ shopId }).sort({ sortOrder: 1, name: 1 }).lean(),
+            Product.aggregate([{ $match: { shopId: new mongoose.Types.ObjectId(shopId) } }, { $group: { _id: '$category', count: { $sum: 1 } } }])
+        ]);
+        const byCategory = new Map();
+        for (const row of counts) {
+            const key = String(row._id);
+            byCategory.set(key, (byCategory.get(key) || 0) + row.count);
+        }
+        res.status(200).json(categories.map(category => ({ ...category,
+            productCount: (byCategory.get(String(category._id)) || 0) + (byCategory.get(category.name) || 0) })));
     } catch (error) {
         console.error('[AdminCatalog] getShopCategories error:', error);
         res.status(500).json({ message: "Server error" });

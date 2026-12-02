@@ -1,177 +1,384 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { Search, RefreshCw, ChevronDown, ChevronUp, Phone } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import {
+    adminToday,
+    adminPageNumber,
+    adminShopPath,
+    fetchAdminJSON,
+} from '../../utils/adminWorkspace';
 
-const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
-const IcoCalendar = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>;
+const labels = {
+    all: 'All statuses',
+    active: 'Active orders',
+    pending: 'Pending',
+    accepted: 'Accepted',
+    preparing: 'Preparing',
+    out_for_delivery: 'Out for delivery',
+    delivered: 'Delivered',
+    cancelled: 'Cancelled',
+};
 
-const AdminLiveOrders = () => {
-    const { token, user } = useAuth();
-    const navigate = useNavigate();
-    
-    // Default to today
-    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-
-    useEffect(() => {
-        if (user?.role !== 'super_admin') {
-            navigate('/');
-        }
-    }, [token, user, navigate]);
-
-    // Fetch orders
-    const { data: orders = [], isLoading, isError } = useQuery({
-        queryKey: ['admin-live-orders', selectedDate],
-        queryFn: async () => {
-            const res = await fetch(`/api/orders/admin/all?date=${selectedDate}`, {
-                
+export default function AdminLiveOrders() {
+    const { user } = useAuth();
+    const [params, setParams] = useSearchParams();
+    const location = useLocation();
+    const [expanded, setExpanded] = useState(null);
+    const date = params.get('date') || adminToday();
+    const status = params.get('status') || 'all';
+    const shopId = params.get('shopId') || '';
+    const search = params.get('q') || '';
+    const page = adminPageNumber(params.get('page'));
+    const live = params.get('live') !== '0';
+    const update = (changes) =>
+        setParams(
+            (previous) => {
+                const next = new URLSearchParams(previous);
+                next.delete('page');
+                for (const [key, value] of Object.entries(changes))
+                    value ? next.set(key, value) : next.delete(key);
+                return next;
+            },
+            { state: location.state },
+        );
+    const { data, isLoading, isError, refetch, isFetching } = useQuery({
+        queryKey: [
+            'admin-live-orders',
+            user?._id,
+            date,
+            status,
+            shopId,
+            search,
+            page,
+        ],
+        enabled: user?.role === 'super_admin',
+        queryFn: ({ signal }) => {
+            const query = new URLSearchParams({
+                date,
+                status,
+                page: String(page),
+                limit: '25',
+                paginated: 'true',
             });
-            if (!res.ok) throw new Error('Failed to fetch orders');
-            return res.json();
+            if (shopId) query.set('shopId', shopId);
+            if (search) query.set('search', search);
+            return fetchAdminJSON('/api/orders/admin/all?' + query, { signal });
         },
-        enabled:  user?.role === 'super_admin',
-        refetchInterval: 10000 // Auto refresh every 10 seconds
+        refetchInterval: live ? 10000 : false,
     });
-
-    const getStatusColor = (status) => {
-        switch (status) {
-            case 'pending': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-            case 'accepted': return 'bg-blue-100 text-blue-800 border-blue-200';
-            case 'preparing': return 'bg-purple-100 text-purple-800 border-purple-200';
-            case 'out_for_delivery': return 'bg-indigo-100 text-indigo-800 border-indigo-200';
-            case 'delivered': return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-            case 'cancelled': return 'bg-rose-100 text-rose-800 border-rose-200';
-            default: return 'bg-slate-100 text-slate-800 border-slate-200';
-        }
-    };
-
-    const getStatusText = (status) => {
-        return status.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-    };
-
-    const formatTime = (dateString) => {
-        const d = new Date(dateString);
-        let h = d.getHours();
-        let m = d.getMinutes();
-        const ampm = h >= 12 ? 'PM' : 'AM';
-        h = h % 12;
-        h = h ? h : 12;
-        m = m < 10 ? '0' + m : m;
-        return `${h}:${m} ${ampm}`;
-    };
-
-    // Calculate stats
-    const totalOrders = orders.length;
-    const pendingOrders = orders.filter(o => o.status === 'pending').length;
-    const processingOrders = orders.filter(o => ['accepted', 'preparing', 'out_for_delivery'].includes(o.status)).length;
-    const completedOrders = orders.filter(o => o.status === 'delivered').length;
-
+    const orders = data?.orders || [];
+    const pagination = data?.pagination;
+    const summary = data?.summary;
     return (
-        <div className="min-h-screen bg-slate-50 flex flex-col font-sans pb-10">
-            {/* Header */}
-            <div className="bg-white px-4 pt-6 pb-4 flex items-center justify-between shadow-sm sticky top-0 z-50">
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => navigate('/admin')}
-                        className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-slate-700 active:scale-95 transition-transform shrink-0"
-                    >
-                        <IconBack />
-                    </button>
-                    <div className="flex flex-col">
-                        <span className="text-[18px] font-black text-slate-900 tracking-tight leading-none mb-1">Live Monitor</span>
-                        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Auto-updating
-                        </span>
-                    </div>
-                </div>
-            </div>
-
-            <div className="px-4 pt-5 max-w-5xl mx-auto w-full space-y-5">
-                
-                {/* Date Picker & Controls */}
-                <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-slate-700 font-bold">
-                        <IcoCalendar />
-                        <span className="text-sm">Filter by Date:</span>
-                    </div>
-                    <input 
-                        type="date" 
-                        value={selectedDate}
-                        onChange={(e) => setSelectedDate(e.target.value)}
-                        max={new Date().toISOString().split('T')[0]}
-                        className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-800 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100"
+        <div className="admin-page">
+            <div className="admin-toolbar">
+                <h1 className="text-lg font-extrabold mr-auto">Orders</h1>
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={live}
+                        onChange={(event) =>
+                            update({ live: event.target.checked ? '' : '0' })
+                        }
                     />
-                </div>
-
-                {/* Quick Stats */}
-                <div className="grid grid-cols-4 gap-2">
-                    <div className="bg-white p-3 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center justify-center text-center">
-                        <span className="text-xl font-black text-slate-800">{totalOrders}</span>
-                        <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">Total</span>
+                    Auto refresh
+                </label>
+                <button
+                    className="admin-icon-button"
+                    aria-label="Refresh orders"
+                    title="Refresh orders"
+                    onClick={() => refetch()}
+                    disabled={isFetching}
+                >
+                    <RefreshCw
+                        size={17}
+                        className={isFetching ? 'animate-spin' : ''}
+                    />
+                </button>
+            </div>
+            <div className="admin-toolbar">
+                <label>
+                    Date
+                    <input
+                        type="date"
+                        aria-label="Order date"
+                        disabled={date === 'all'}
+                        value={date === 'all' ? '' : date}
+                        onChange={(event) =>
+                            update({ date: event.target.value || adminToday() })
+                        }
+                    />
+                </label>
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={date === 'all'}
+                        onChange={(event) =>
+                            update({
+                                date: event.target.checked
+                                    ? 'all'
+                                    : adminToday(),
+                            })
+                        }
+                    />
+                    All dates
+                </label>
+                <label>
+                    <span className="sr-only">Order status</span>
+                    <select
+                        aria-label="Order status"
+                        value={status}
+                        onChange={(event) =>
+                            update({ status: event.target.value })
+                        }
+                    >
+                        {Object.entries(labels).map(([value, label]) => (
+                            <option key={value} value={value}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                {shopId && (
+                    <button
+                        className="admin-button"
+                        onClick={() => update({ shopId: '' })}
+                    >
+                        All shops
+                    </button>
+                )}
+                <form
+                    className="flex gap-2 admin-search-field"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        update({
+                            q: new FormData(event.currentTarget)
+                                .get('search')
+                                .trim(),
+                        });
+                    }}
+                >
+                    <input
+                        key={search}
+                        name="search"
+                        aria-label="Search orders"
+                        defaultValue={search}
+                        placeholder="Order ID, customer or shop"
+                        maxLength={100}
+                    />
+                    <button
+                        className="admin-icon-button"
+                        title="Search orders"
+                        aria-label="Search orders"
+                    >
+                        <Search size={17} />
+                    </button>
+                </form>
+            </div>
+            <div className="admin-content">
+                {summary && (
+                    <div
+                        className="flex gap-4 flex-wrap text-xs text-slate-500 mb-4"
+                        aria-label="Order totals"
+                    >
+                        <span>{summary.total} total</span>
+                        <span>{summary.pending} pending</span>
+                        <span>{summary.active} active</span>
+                        <span>{summary.delivered} delivered</span>
                     </div>
-                    <div className="bg-yellow-50 p-3 rounded-2xl shadow-sm border border-yellow-100 flex flex-col items-center justify-center text-center">
-                        <span className="text-xl font-black text-yellow-700">{pendingOrders}</span>
-                        <span className="text-[9px] sm:text-[10px] font-bold text-yellow-600/70 uppercase tracking-wider mt-1">Pending</span>
+                )}
+                {isError ? (
+                    <div role="alert" className="admin-empty">
+                        <p>Could not load orders.</p>
+                        <button
+                            className="admin-button"
+                            onClick={() => refetch()}
+                        >
+                            Try again
+                        </button>
                     </div>
-                    <div className="bg-blue-50 p-3 rounded-2xl shadow-sm border border-blue-100 flex flex-col items-center justify-center text-center">
-                        <span className="text-xl font-black text-blue-700">{processingOrders}</span>
-                        <span className="text-[9px] sm:text-[10px] font-bold text-blue-600/70 uppercase tracking-wider mt-1">Active</span>
+                ) : isLoading ? (
+                    <div className="admin-empty" role="status">
+                        Loading orders...
                     </div>
-                    <div className="bg-emerald-50 p-3 rounded-2xl shadow-sm border border-emerald-100 flex flex-col items-center justify-center text-center">
-                        <span className="text-xl font-black text-emerald-700">{completedOrders}</span>
-                        <span className="text-[9px] sm:text-[10px] font-bold text-emerald-600/70 uppercase tracking-wider mt-1">Done</span>
+                ) : !orders.length ? (
+                    <div className="admin-empty">
+                        <p>No orders match these filters.</p>
+                        <button
+                            className="admin-button"
+                            onClick={() => setParams({ date: adminToday() })}
+                        >
+                            Reset filters
+                        </button>
                     </div>
-                </div>
-
-                {/* Orders List */}
-                <div className="space-y-3">
-                    {isLoading ? (
-                        <div className="text-center py-10 text-slate-400 font-semibold text-sm">Loading orders...</div>
-                    ) : isError ? (
-                        <div className="text-center py-10 text-rose-500 font-semibold text-sm">Failed to load orders.</div>
-                    ) : orders.length === 0 ? (
-                        <div className="text-center py-12 bg-white rounded-2xl border border-slate-100">
-                            <span className="text-4xl mb-2 block">📭</span>
-                            <span className="text-slate-500 font-bold text-sm">No orders found for this date.</span>
-                        </div>
-                    ) : (
-                        orders.map((order) => (
-                            <div key={order._id} className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 relative overflow-hidden">
-                                {/* Side Status Bar */}
-                                <div className={`absolute left-0 top-0 bottom-0 w-1 ${getStatusColor(order.status).split(' ')[0]}`}></div>
-                                
-                                <div className="flex justify-between items-start mb-3 pl-2">
-                                    <div>
-                                        <div className="text-xs font-black text-slate-400 mb-0.5">ORDER #{order._id.slice(-6).toUpperCase()}</div>
-                                        <div className="font-bold text-slate-800 text-[15px]">{order.shopId?.name || 'Unknown Shop'}</div>
-                                    </div>
-                                    <div className={`px-2.5 py-1 rounded-md border text-[10px] font-black uppercase tracking-wider ${getStatusColor(order.status)}`}>
-                                        {getStatusText(order.status)}
+                ) : (
+                    orders.map((order) => {
+                        const id = order.shopId?._id;
+                        const isExpanded = expanded === order._id;
+                        return (
+                            <article
+                                key={order._id}
+                                className="admin-order-row"
+                            >
+                                <div>
+                                    <small>
+                                        #{order._id.slice(-6).toUpperCase()} /{' '}
+                                        {new Date(
+                                            order.createdAt,
+                                        ).toLocaleString('en-IN', {
+                                            timeZone: 'Asia/Kolkata',
+                                            day: 'numeric',
+                                            month: 'short',
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                        })}
+                                    </small>
+                                    <strong>
+                                        {order.shopId?.name ||
+                                            'Shop unavailable'}
+                                    </strong>
+                                    <div className="admin-order-actions">
+                                        {id && (
+                                            <>
+                                                <Link
+                                                    to={adminShopPath(
+                                                        id,
+                                                        'profile',
+                                                    )}
+                                                >
+                                                    Shop details
+                                                </Link>
+                                                <Link to={adminShopPath(id)}>
+                                                    Catalogue
+                                                </Link>
+                                            </>
+                                        )}
+                                        <button
+                                            aria-expanded={isExpanded}
+                                            onClick={() =>
+                                                setExpanded(
+                                                    isExpanded
+                                                        ? null
+                                                        : order._id,
+                                                )
+                                            }
+                                        >
+                                            Items{' '}
+                                            {isExpanded ? (
+                                                <ChevronUp
+                                                    size={13}
+                                                    className="inline"
+                                                />
+                                            ) : (
+                                                <ChevronDown
+                                                    size={13}
+                                                    className="inline"
+                                                />
+                                            )}
+                                        </button>
                                     </div>
                                 </div>
-
-                                <div className="pl-2 flex justify-between items-end">
-                                    <div className="flex flex-col gap-1 text-[13px]">
-                                        <div className="flex items-center gap-2 text-slate-600 font-semibold">
-                                            <span>🧑‍🦱</span> {order.customerId?.name || 'Unknown'} • {order.customerId?.phone || 'No Phone'}
-                                        </div>
-                                        <div className="flex items-center gap-2 text-slate-500 font-medium">
-                                            <span>⏱️</span> {formatTime(order.createdAt)}
-                                        </div>
-                                    </div>
-                                    <div className="text-right">
-                                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Amount</div>
-                                        <div className="font-black text-slate-900 text-lg">₹{order.totalAmount}</div>
-                                    </div>
+                                <div className="admin-order-customer">
+                                    <strong>
+                                        {order.customerId?.name ||
+                                            'Customer unavailable'}
+                                    </strong>
+                                    <small>
+                                        {order.customerId?.phone ||
+                                            order.customerPhone ||
+                                            'No phone'}
+                                    </small>
+                                    {(order.customerId?.phone ||
+                                        order.customerPhone) && (
+                                        <a
+                                            className="admin-order-actions"
+                                            href={
+                                                'tel:' +
+                                                (order.customerId?.phone ||
+                                                    order.customerPhone)
+                                            }
+                                        >
+                                            <Phone size={13} />
+                                            Call customer
+                                        </a>
+                                    )}
                                 </div>
-                            </div>
-                        ))
-                    )}
-                </div>
-
+                                <div className="text-right">
+                                    <span
+                                        className={
+                                            'admin-status' +
+                                            (order.status === 'cancelled' ||
+                                            order.status === 'pending'
+                                                ? ' inactive'
+                                                : '')
+                                        }
+                                    >
+                                        {labels[order.status] || order.status}
+                                    </span>
+                                    <p className="mt-2 font-extrabold">
+                                        {'\u20b9'}
+                                        {Number(
+                                            order.totalAmount,
+                                        ).toLocaleString('en-IN')}
+                                    </p>
+                                </div>
+                                {isExpanded && (
+                                    <div className="admin-order-details">
+                                        <ul>
+                                            {order.items.map((item, index) => (
+                                                <li key={index}>
+                                                    <span>
+                                                        {item.quantity} x{' '}
+                                                        {item.name}
+                                                    </span>
+                                                    <strong>
+                                                        {'\u20b9'}
+                                                        {(
+                                                            item.price *
+                                                            item.quantity
+                                                        ).toFixed(2)}
+                                                    </strong>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        <p className="text-slate-500 mt-3">
+                                            {order.deliveryLocation?.address}
+                                        </p>
+                                        {order.instructions && (
+                                            <p className="mt-2">
+                                                {order.instructions}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </article>
+                        );
+                    })
+                )}
+                {pagination?.pages > 1 && (
+                    <nav className="admin-pagination" aria-label="Order pages">
+                        <button
+                            className="admin-button"
+                            disabled={page <= 1 || isFetching}
+                            onClick={() => update({ page: String(page - 1) })}
+                        >
+                            Previous
+                        </button>
+                        <span>
+                            Page {page} of {pagination.pages}
+                        </span>
+                        <button
+                            className="admin-button"
+                            disabled={page >= pagination.pages || isFetching}
+                            onClick={() => update({ page: String(page + 1) })}
+                        >
+                            Next
+                        </button>
+                    </nav>
+                )}
             </div>
         </div>
     );
-};
-
-export default AdminLiveOrders;
+}

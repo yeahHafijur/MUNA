@@ -1,109 +1,237 @@
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, X, Warehouse } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useAuth } from '../../context/AuthContext';
+import {
+    adminShopPath,
+    fetchAdminJSON,
+    invalidateAdminWorkspace,
+} from '../../utils/adminWorkspace';
+import Modal from '../../components/ui/Modal';
+import { optimizeImage } from '../../utils/imageUtils';
 
-/* ─── Icons ─── */
-const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
-
-const AdminApprovals = () => {
-    const { token, user } = useAuth();
-    const navigate = useNavigate();
-    const queryClient = useQueryClient();
-
-    useEffect(() => {
-        if (user?.role !== 'super_admin') navigate('/');
-    }, [token, user, navigate]);
-
-    const { data: pendingProducts = [], isLoading } = useQuery({
-        queryKey: ['pending-products'],
-        queryFn: async () => {
-            const res = await fetch('/api/admin/catalog/products/pending', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            const data = await res.json();
-            return Array.isArray(data) ? data : [];
-        }
+export default function AdminApprovals() {
+    const { user } = useAuth();
+    const client = useQueryClient();
+    const [params, setParams] = useSearchParams();
+    const location = useLocation();
+    const [action, setAction] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const shopId = params.get('shopId');
+    const productId = params.get('productId');
+    const search = params.get('q') || '';
+    const {
+        data = [],
+        isLoading,
+        isError,
+        refetch,
+    } = useQuery({
+        queryKey: ['pending-products', user?._id],
+        enabled: user?.role === 'super_admin',
+        queryFn: ({ signal }) =>
+            fetchAdminJSON('/api/admin/catalog/products/pending', { signal }),
     });
-
-    const handleApproveGodownItem = async (id) => {
-        if (!window.confirm("Approve this product? It will go live and be added to the Godown.")) return;
+    const products = (Array.isArray(data) ? data : []).filter(
+        (item) =>
+            (!shopId || (item.shopId?._id || item.shopId) === shopId) &&
+            (!productId || item._id === productId) &&
+            (!search ||
+                (item.name + ' ' + (item.shopId?.name || ''))
+                    .toLowerCase()
+                    .includes(search.toLowerCase())),
+    );
+    const confirm = async () => {
+        if (busy) return;
+        setBusy(true);
         try {
-            const res = await fetch(`/api/admin/catalog/products/${id}/approve`, {
-                method: 'PUT',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                queryClient.invalidateQueries({ queryKey: ['pending-products'] });
-                toast.success("Product approved!");
-            }
-            else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error approving item."); }
+            await fetchAdminJSON(
+                '/api/admin/catalog/products/' +
+                    action.item._id +
+                    '/' +
+                    action.type,
+                { method: 'PUT' },
+            );
+            await invalidateAdminWorkspace(client, ['catalog', 'godown']);
+            toast.success(
+                action.type === 'approve'
+                    ? 'Product approved'
+                    : 'Product rejected',
+            );
+            setAction(null);
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setBusy(false);
+        }
     };
-
-    const handleRejectGodownItem = async (id) => {
-        if (!window.confirm("Reject this product?")) return;
-        try {
-            const res = await fetch(`/api/admin/catalog/products/${id}/reject`, {
-                method: 'PUT',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                queryClient.invalidateQueries({ queryKey: ['pending-products'] });
-                toast.success("Product rejected.");
-            }
-            else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error rejecting item."); }
-    };
-
     return (
-        <div className="fixed inset-0 z-[100] bg-[#F8FAFC] flex flex-col font-sans">
-
-            {/* ─── NATIVE HEADER ─── */}
-            <div className="bg-white px-4 py-3 border-b border-slate-100 flex items-center gap-3 sticky top-0 z-50 shadow-sm">
-                <button
-                    onClick={() => { if (navigator.vibrate) navigator.vibrate(40); navigate('/admin'); }}
-                    className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-slate-700 active:scale-95 transition-transform"
-                >
-                    <IconBack />
-                </button>
-                <span className="text-base font-extrabold text-slate-900 tracking-tight">Approvals</span>
-                {pendingProducts.length > 0 && (
-                    <span className="ml-auto px-2.5 py-1 rounded-md bg-rose-500 text-white text-[10px] font-black leading-none">{pendingProducts.length}</span>
-                )}
+        <div className="admin-page">
+            <div className="admin-toolbar">
+                <h1 className="text-lg font-extrabold mr-auto">
+                    Product approvals
+                </h1>
+                <Link className="admin-button" to="/admin/godown">
+                    <Warehouse size={16} />
+                    Godown
+                </Link>
             </div>
-
-            <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-7xl mx-auto w-full">
-                {isLoading ? (
-                    <div className="p-12 text-center text-sm font-bold text-gray-400">Loading approvals...</div>
-                ) : pendingProducts.length === 0 ? (
-                    <div className="p-12 text-center">
-                        <div className="text-4xl mb-4">✅</div>
-                        <div className="text-sm font-bold text-gray-400">No pending items to approve.</div>
+            <div className="admin-toolbar">
+                <input
+                    className="admin-search-field"
+                    aria-label="Search pending products"
+                    value={search}
+                    onChange={(event) =>
+                        setParams(
+                            (previous) => {
+                                const next = new URLSearchParams(previous);
+                                event.target.value
+                                    ? next.set('q', event.target.value)
+                                    : next.delete('q');
+                                return next;
+                            },
+                            { replace: true, state: location.state },
+                        )
+                    }
+                    placeholder="Find a product or shop..."
+                />
+                {productId && (
+                    <button
+                        className="admin-button"
+                        onClick={() =>
+                            setParams(
+                                (previous) => {
+                                    const next = new URLSearchParams(previous);
+                                    next.delete('productId');
+                                    return next;
+                                },
+                                { state: location.state },
+                            )
+                        }
+                    >
+                        All pending products
+                    </button>
+                )}
+                <span className="text-xs text-slate-500">
+                    {isError ? '--' : products.length} pending
+                </span>
+            </div>
+            <div className="admin-content">
+                {isError ? (
+                    <div role="alert" className="admin-empty">
+                        <p>Could not load product approvals.</p>
+                        <button
+                            className="admin-button"
+                            onClick={() => refetch()}
+                        >
+                            Try again
+                        </button>
+                    </div>
+                ) : isLoading ? (
+                    <div className="admin-empty" role="status">
+                        Loading approvals...
+                    </div>
+                ) : !products.length ? (
+                    <div className="admin-empty">
+                        <p>No pending products match this view.</p>
+                        <Link className="admin-button" to="/admin/approvals">
+                            All approvals
+                        </Link>
                     </div>
                 ) : (
-                    <div className="space-y-3">
-                        {pendingProducts.map(item => (
-                            <div key={item._id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex items-center gap-4">
-                                <div className="w-14 h-14 rounded-xl bg-gray-100 overflow-hidden border border-gray-200 shrink-0">
-                                    {item.image && <img src={item.image} alt="" className="w-full h-full object-cover" />}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <div className="text-sm font-black text-gray-900 truncate">{item.name} <span className="text-xs text-gray-500 font-bold ml-1">₹{item.price}</span></div>
-                                    <div className="text-xs font-medium text-gray-500 mt-0.5">Shop: <span className="font-bold text-amber-600">{item.shopId?.name || 'Unknown'}</span></div>
-                                </div>
-                                <div className="flex gap-2 shrink-0">
-                                    <button onClick={() => handleApproveGodownItem(item._id)} className="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-lg hover:bg-emerald-100 active:scale-95 transition-all">Accept</button>
-                                    <button onClick={() => handleRejectGodownItem(item._id)} className="px-3 py-1.5 bg-red-50 text-red-700 text-xs font-bold rounded-lg hover:bg-red-100 active:scale-95 transition-all">Reject</button>
-                                </div>
+                    products.map((item) => (
+                        <article
+                            key={item._id}
+                            className="flex gap-4 items-center flex-wrap py-4 border-b border-slate-200"
+                        >
+                            {item.image && (
+                                <img
+                                    src={optimizeImage(item.image, 120)}
+                                    loading="lazy"
+                                    alt=""
+                                    className="w-14 h-14 rounded-lg object-contain bg-white border border-slate-100"
+                                />
+                            )}
+                            <div className="flex-1 min-w-[120px]">
+                                <h2 className="text-sm font-bold break-words">
+                                    {item.name}
+                                </h2>
+                                <p className="text-sm text-slate-600 mt-1">
+                                    {'\u20b9'}
+                                    {item.price} {item.quantity}
+                                </p>
+                                {item.shopId?._id && (
+                                    <Link
+                                        className="text-xs text-amber-700 underline mt-2 inline-block"
+                                        to={adminShopPath(item.shopId._id)}
+                                        state={location.state}
+                                    >
+                                        {item.shopId.name} / Catalogue
+                                    </Link>
+                                )}
                             </div>
-                        ))}
-                    </div>
+                            <div className="flex gap-2">
+                                <button
+                                    className="admin-button"
+                                    onClick={() =>
+                                        setAction({ item, type: 'approve' })
+                                    }
+                                >
+                                    <Check size={15} />
+                                    Approve
+                                </button>
+                                <button
+                                    className="admin-button danger"
+                                    onClick={() =>
+                                        setAction({ item, type: 'reject' })
+                                    }
+                                >
+                                    <X size={15} />
+                                    Reject
+                                </button>
+                            </div>
+                        </article>
+                    ))
                 )}
             </div>
+            <Modal
+                isOpen={!!action}
+                onClose={() => !busy && setAction(null)}
+                title={
+                    action?.type === 'approve'
+                        ? 'Approve product?'
+                        : 'Reject product?'
+                }
+            >
+                <p className="text-sm text-slate-600 mb-5">
+                    {action?.item.name} /{' '}
+                    {action?.item.shopId?.name || 'Unknown shop'}
+                </p>
+                <div className="flex justify-end gap-3">
+                    <button
+                        className="admin-button"
+                        disabled={busy}
+                        onClick={() => setAction(null)}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        className={
+                            'admin-button ' +
+                            (action?.type === 'approve' ? 'primary' : 'danger')
+                        }
+                        disabled={busy}
+                        onClick={confirm}
+                    >
+                        {busy
+                            ? 'Saving...'
+                            : action?.type === 'approve'
+                              ? 'Approve product'
+                              : 'Reject product'}
+                    </button>
+                </div>
+            </Modal>
         </div>
     );
-};
-
-export default AdminApprovals;
+}

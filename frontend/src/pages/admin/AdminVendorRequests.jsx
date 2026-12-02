@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
+import { adminShopPath, fetchAdminJSON, invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 
 const IconBack = () => (
     <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5">
@@ -16,23 +17,34 @@ const labelClasses = "block text-[10px] font-bold text-gray-500 uppercase tracki
 const AdminVendorRequests = () => {
     const { token, user } = useAuth();
     const navigate = useNavigate();
-    const [requests, setRequests] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const queryClient = useQueryClient();
+    const [params, setParams] = useSearchParams();
+    const { data: allRequests = [], isLoading: loading, isError, refetch } = useQuery({
+        queryKey: ['admin-vendor-requests', user?._id],
+        enabled: user?.role === 'super_admin',
+        queryFn: ({ signal }) => fetchAdminJSON('/api/vendor-requests', { signal }),
+    });
+    const filter = params.get('status') || 'review';
+    const search = params.get('q') || '';
+    const requestId = params.get('requestId');
+    const requests = (Array.isArray(allRequests) ? allRequests : []).filter(request =>
+        (!requestId || request._id === requestId) &&
+        (filter === 'all' || (filter === 'review' ? ['pending', 'contacted'].includes(request.status) : request.status === filter)) &&
+        (!search || [request.name, request.shopName, request.phone, request.vendorEmail].some(value => String(value || '').toLowerCase().includes(search.toLowerCase())))
+    );
+    const updateFilter = (key, value) => setParams(previous => {
+        const next = new URLSearchParams(previous);
+        next.delete('requestId');
+        value ? next.set(key, value) : next.delete(key);
+        return next;
+    }, { replace: true });
+    const fetchRequests = () => invalidateAdminWorkspace(queryClient, ['requests', 'shops', 'catalog']);
     const [updating, setUpdating] = useState(null);
 
     // Modal state for Approval
     const [showModal, setShowModal] = useState(false);
-    const [selectedRequest, setSelectedRequest] = useState(null);
     const [formData, setFormData] = useState({});
     const [selectedImage, setSelectedImage] = useState(null);
-
-    useEffect(() => {
-        if (user?.role !== 'super_admin') {
-            navigate('/');
-            return;
-        }
-        fetchRequests();
-    }, [token, user, navigate]);
 
     // Fetch shop categories for the form dropdown
     const { data: shopCategories = [] } = useQuery({
@@ -42,19 +54,6 @@ const AdminVendorRequests = () => {
             return await res.json();
         }
     });
-
-    const fetchRequests = async () => {
-        try {
-            const res = await fetch('/api/vendor-requests', { credentials: 'include' });
-            const data = await res.json();
-            if (res.ok) setRequests(data);
-            else toast.error(data.message || 'Failed to fetch requests');
-        } catch (error) {
-            toast.error('Error fetching requests');
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const handleUpdateStatus = async (id, status) => {
         setUpdating(id);
@@ -71,7 +70,7 @@ const AdminVendorRequests = () => {
                 const data = await res.json();
                 toast.error(data.message || 'Failed to update status');
             }
-        } catch (error) {
+        } catch {
             toast.error('Error updating status');
         } finally {
             setUpdating(null);
@@ -79,19 +78,18 @@ const AdminVendorRequests = () => {
     };
 
     const openReviewModal = (req) => {
-        setSelectedRequest(req);
         setFormData({
             requestId: req._id,
             vendorName: req.name || '',
-            vendorEmail: req.vendorEmail || '',
+            vendorEmail: req.vendorEmail || req.userId?.email || '',
             vendorPhone: req.phone || '',
             shopName: req.shopName || '',
             shopAddress: req.address || '',
-            shopCategoryId: req.shopCategoryId || '',
+            shopCategoryId: req.shopCategoryId?._id || req.shopCategoryId || '',
             shopCategory: req.shopCategory || 'General',
             udyamNumber: req.udyamNumber || '',
-            shopLat: req.shopLat || '',
-            shopLng: req.shopLng || '',
+            shopLat: req.shopLat ?? '',
+            shopLng: req.shopLng ?? '',
             openTime: req.openTime || '09:00',
             closeTime: req.closeTime || '21:00',
             existingImage: req.shopImage || ''
@@ -104,6 +102,7 @@ const AdminVendorRequests = () => {
 
     const submitApproval = async (e) => {
         e.preventDefault();
+        if (updating) return;
         setUpdating('approval');
         const loadingToast = toast.loading("Creating vendor and shop...");
         
@@ -128,7 +127,8 @@ const AdminVendorRequests = () => {
             
             toast.success("Vendor & Shop Created and Request Approved!");
             setShowModal(false);
-            fetchRequests();
+            await fetchRequests();
+            navigate(data.shop?._id ? adminShopPath(data.shop._id) : "/admin/shops");
         } catch (error) {
             toast.error(error.message);
         } finally {
@@ -138,7 +138,7 @@ const AdminVendorRequests = () => {
     };
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#F8FAFC] flex flex-col font-sans">
+        <div className="admin-page font-sans">
             <div className="bg-white px-4 py-3 border-b border-slate-100 flex items-center gap-3 sticky top-0 z-50 shadow-sm">
                 <button
                     onClick={() => navigate('/admin')}
@@ -150,9 +150,19 @@ const AdminVendorRequests = () => {
                 <span className="ml-auto bg-amber-100 text-amber-800 text-xs font-bold px-3 py-1 rounded-full">{requests.length}</span>
             </div>
 
+            <div className="admin-toolbar">
+                <input className="admin-search-field" aria-label="Search vendor requests" value={search} onChange={event => updateFilter('q', event.target.value)} placeholder="Shop, owner or phone..." />
+                <select aria-label="Vendor request status" value={filter} onChange={event => updateFilter('status', event.target.value)}>
+                    <option value="review">Awaiting review</option><option value="all">All requests</option><option value="pending">Pending</option><option value="contacted">Contacted</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+                </select>
+                {requestId && <button className="admin-button" onClick={() => updateFilter('status', filter)}>All requests</button>}
+                <Link className="admin-button" to="/admin/onboard">Add vendor directly</Link>
+            </div>
             <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-7xl mx-auto w-full">
                 {loading ? (
                     <div className="p-12 text-center text-sm font-bold text-gray-400">Loading requests...</div>
+                ) : isError ? (
+                    <div className="admin-empty" role="alert"><p>Could not load vendor requests.</p><button className="admin-button" onClick={() => refetch()}>Try again</button></div>
                 ) : requests.length === 0 ? (
                     <div className="p-12 text-center text-sm font-bold text-gray-400">No vendor requests found.</div>
                 ) : (
@@ -195,6 +205,11 @@ const AdminVendorRequests = () => {
                                 </div>
 
                                 <div className="flex flex-wrap gap-2 pt-4 border-t border-slate-100">
+                                    {req.status === 'approved' && !req.shopId && <Link className="admin-button" to={'/admin/shops?q=' + encodeURIComponent(req.shopName)}>Find linked shop</Link>}
+                                    {req.status === 'approved' && (req.shopId?._id || req.shopId) && <>
+                                        <Link className="admin-button" to={adminShopPath(req.shopId?._id || req.shopId, 'profile')}>Open shop</Link>
+                                        <Link className="admin-button primary" to={adminShopPath(req.shopId?._id || req.shopId)}>Catalogue</Link>
+                                    </>}
                                     {req.status === 'pending' && (
                                         <button 
                                             onClick={() => handleUpdateStatus(req._id, 'contacted')}
@@ -221,7 +236,7 @@ const AdminVendorRequests = () => {
                                             </button>
                                         </>
                                     )}
-                                    {(req.status === 'approved' || req.status === 'rejected') && (
+                                    {(req.status === 'rejected') && (
                                         <button 
                                             onClick={() => handleUpdateStatus(req._id, 'pending')}
                                             disabled={updating === req._id}
@@ -360,7 +375,7 @@ const AdminVendorRequests = () => {
                                     </div>
                                 </div>
 
-                                {!formData.shopLat && (
+                                {(formData.shopLat === '' || formData.shopLat === undefined) && (
                                     <p className="text-xs text-red-500 font-bold bg-red-50 p-3 rounded-lg">
                                         ⚠️ The vendor did not provide GPS coordinates. You must manually find and enter their Latitude & Longitude before approving.
                                     </p>

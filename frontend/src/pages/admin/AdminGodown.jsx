@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
+import { invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '../../utils/cropImage';
 
@@ -35,11 +36,12 @@ const AdminGodown = () => {
         if (user?.role !== 'super_admin') navigate('/');
     }, [token, user, navigate]);
 
-    const { data: allGodownItems = [], isLoading } = useQuery({
+    const { data: allGodownItems = [], isLoading, isError, refetch } = useQuery({
         queryKey: ['master-products'],
         queryFn: async () => {
             const res = await fetch('/api/master-products', { credentials: 'include' });
             const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Could not load data');
             return Array.isArray(data) ? data : [];
         }
     });
@@ -111,11 +113,11 @@ const AdminGodown = () => {
             if (res.ok) {
                 setGodownFormData({ name: '', category: '', price: '', quantity: '', image: null, imagePreview: '', gallery: [], galleryPreviews: [] });
                 setEditingGodownItem(null);
-                queryClient.invalidateQueries({ queryKey: ['master-products'] });
+                invalidateAdminWorkspace(queryClient, ['godown', 'catalog']);
                 setIsGodownModalOpen(false);
                 toast.success(editingGodownItem ? "Item updated!" : "Item added to godown!");
             } else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error saving item."); }
+        } catch { toast.error("Error saving item."); }
     };
 
     const handleGodownEditClick = (item) => {
@@ -128,13 +130,13 @@ const AdminGodown = () => {
         if (!window.confirm("Delete this item from Godown?")) return;
         try {
             const res = await fetch(`/api/master-products/${id}`, { method: 'DELETE' });
-            if (res.ok) queryClient.invalidateQueries({ queryKey: ['master-products'] });
+            if (res.ok) invalidateAdminWorkspace(queryClient, ['godown', 'catalog']);
             else { const d = await res.json(); toast.error(d.message || 'Failed'); }
-        } catch (err) { toast.error("Error deleting item."); }
+        } catch { toast.error("Error deleting item."); }
     };
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#F8FAFC] flex flex-col font-sans">
+        <div className="admin-page font-sans">
 
             {/* ─── NATIVE HEADER ─── */}
             <div className="bg-white px-4 py-3 border-b border-slate-100 flex items-center gap-3 sticky top-0 z-50 shadow-sm">
@@ -161,6 +163,8 @@ const AdminGodown = () => {
 
                 {isLoading ? (
                     <div className="p-12 text-center text-sm font-bold text-gray-400">Loading inventory...</div>
+                ) : isError ? (
+                    <div role="alert" className="admin-empty"><p>Could not load Godown products.</p><button className="admin-button" onClick={() => refetch()}>Try again</button></div>
                 ) : approvedGodown.length === 0 ? (
                     <div className="p-12 text-center text-sm font-bold text-gray-400">Godown is empty.</div>
                 ) : (

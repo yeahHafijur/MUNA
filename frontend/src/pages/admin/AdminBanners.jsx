@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from 'react-toastify';
+import { invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '../../utils/cropImage';
 
@@ -10,7 +11,7 @@ const AdminBanners = () => {
     const queryClient = useQueryClient();
 
     const [form, setForm] = useState({ position: 'top', link: '', image: null, imagePreview: '' });
-    const [editingId, setEditingId] = useState(null);
+    const [, setEditingId] = useState(null);
 
     // Crop Modal States
     const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -19,11 +20,11 @@ const AdminBanners = () => {
     const [isCropModalOpen, setIsCropModalOpen] = useState(false);
     const [tempImageForCrop, setTempImageForCrop] = useState(null);
 
-    const { data: banners = [], isLoading } = useQuery({
+    const { data: banners = [], isLoading, isError, refetch } = useQuery({
         queryKey: ['admin-banners'],
         queryFn: () => fetch('/api/banners?all=true', { credentials: 'include', 
             
-        }).then(r => r.json()),
+        }).then(r => { if (!r.ok) throw new Error('Could not load banners'); return r.json(); }),
     });
 
     const createMutation = useMutation({
@@ -35,8 +36,9 @@ const AdminBanners = () => {
             if (!res.ok) throw new Error('Failed to create banner');
             return res.json();
         },
+        onError: error => toast.error(error.message),
         onSuccess: () => {
-            queryClient.invalidateQueries(['admin-banners']);
+            invalidateAdminWorkspace(queryClient, ['content']);
             setForm({ position: 'top', link: '', image: null, imagePreview: '' });
             toast.success("Banner added successfully");
         }
@@ -55,8 +57,9 @@ const AdminBanners = () => {
             if (!res.ok) throw new Error('Failed to update banner');
             return res.json();
         },
+        onError: error => toast.error(error.message),
         onSuccess: () => {
-            queryClient.invalidateQueries(['admin-banners']);
+            invalidateAdminWorkspace(queryClient, ['content']);
             setEditingId(null);
         }
     });
@@ -69,8 +72,9 @@ const AdminBanners = () => {
             if (!res.ok) throw new Error('Failed to delete banner');
             return res.json();
         },
+        onError: error => toast.error(error.message),
         onSuccess: () => {
-            queryClient.invalidateQueries(['admin-banners']);
+            invalidateAdminWorkspace(queryClient, ['content']);
             toast.success("Banner deleted");
         }
     });
@@ -121,11 +125,13 @@ const AdminBanners = () => {
 
     if (isLoading) return <div className="p-8 text-center text-gray-500 font-bold">Loading Banners...</div>;
 
+    if (isError) return <div role="alert" className="admin-empty"><p>Could not load banners.</p><button className="admin-button" onClick={() => refetch()}>Try again</button></div>;
+
     // Aspect ratio: top banner (360:160 ~ 2.25), mid banner (16:9 ~ 1.77)
     const aspect = form.position === 'top' ? 2.25 : 1.77;
 
     return (
-        <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-8 pb-24">
+        <div className="admin-page-scroll p-4 md:p-8 max-w-6xl mx-auto w-full space-y-8 pb-24">
             <h1 className="text-2xl font-black text-gray-900 tracking-tight">Manage Banners</h1>
 
             {/* Create Banner Form */}

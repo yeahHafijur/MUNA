@@ -1,4 +1,5 @@
 const VendorRequest = require('../models/VendorRequest');
+const mongoose = require('mongoose');
 
 // Create a new vendor request
 const createVendorRequest = async (req, res) => {
@@ -49,7 +50,8 @@ const createVendorRequest = async (req, res) => {
 // Get all vendor requests (Admin only)
 const getVendorRequests = async (req, res) => {
     try {
-        const requests = await VendorRequest.find().populate('userId', 'name email').sort({ createdAt: -1 });
+        const requests = await VendorRequest.find().populate('userId', 'name email').populate('shopId', 'name isActive archivedAt').sort({ createdAt: -1 }).lean();
+        res.set('Cache-Control', 'private, no-store');
         res.status(200).json(requests);
     } catch (error) {
         console.error("Error fetching vendor requests:", error);
@@ -61,20 +63,21 @@ const getVendorRequests = async (req, res) => {
 const updateVendorRequestStatus = async (req, res) => {
     try {
         const { status } = req.body;
-        const validStatuses = ['pending', 'contacted', 'approved', 'rejected'];
+        if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid request ID' });
+        const validStatuses = ['pending', 'contacted', 'rejected'];
 
         if (!validStatuses.includes(status)) {
             return res.status(400).json({ message: "Invalid status" });
         }
 
-        const request = await VendorRequest.findByIdAndUpdate(
-            req.params.id,
+        const request = await VendorRequest.findOneAndUpdate(
+            { _id: req.params.id, status: { $ne: 'approved' } },
             { status },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!request) {
-            return res.status(404).json({ message: "Request not found" });
+            return res.status(409).json({ message: "Request not found or already approved. Manage the linked shop instead." });
         }
 
         res.status(200).json({ message: "Status updated", request });

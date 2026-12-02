@@ -180,21 +180,44 @@ const getCustomerOrders = async (req, res) => {
 };
 
 const getVendorOrders = async (req, res) => {
-    try {
-        const shop = await Shop.findOne({ vendorId: req.user._id, archivedAt: null }).lean();
-        if (!shop) fail(404, 'You do not have a shop');
-        const filter = { shopId: shop._id };
-        applyFilters(filter, req.query, shop.autoSchedule?.timezone || 'Asia/Kolkata');
-        if (req.query.search) {
-            const search = req.query.search;
-            if (typeof search !== 'string' || search.length > 100) fail(400, 'Search query is too long');
-            const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const users = await User.find({ $or: [{ name: new RegExp(escaped, 'i') }, { phone: new RegExp(escaped, 'i') }] }).select('_id').limit(1000).lean();
-            filter.$or = [{ customerId: { $in: users.map(user => user._id) } }];
-            if (validId(search)) filter.$or.push({ _id: search });
-        }
-        return res.status(200).json(await listOrders(filter, req.query, false));
-    } catch (error) { return sendError(res, error); }
+  try {
+    const shop = await Shop.findOne({
+      vendorId: req.user._id,
+      archivedAt: null,
+    }).lean();
+    if (!shop) fail(404, "You do not have a shop");
+    const filter = { shopId: shop._id };
+    applyFilters(
+      filter,
+      {
+        ...req.query,
+        status: req.query.status === "history" ? "all" : req.query.status,
+      },
+      shop.autoSchedule?.timezone || "Asia/Kolkata",
+    );
+    if (req.query.status === "history")
+      filter.status = { $in: ["delivered", "cancelled"] };
+    if (req.query.search) {
+      const search = req.query.search;
+      if (typeof search !== "string" || search.length > 100)
+        fail(400, "Search query is too long");
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const users = await User.find({
+        $or: [
+          { name: new RegExp(escaped, "i") },
+          { phone: new RegExp(escaped, "i") },
+        ],
+      })
+        .select("_id")
+        .limit(1000)
+        .lean();
+      filter.$or = [{ customerId: { $in: users.map((user) => user._id) } }];
+      if (validId(search)) filter.$or.push({ _id: search });
+    }
+    return res.status(200).json(await listOrders(filter, req.query, false));
+  } catch (error) {
+    return sendError(res, error);
+  }
 };
 
 const updateOrderStatus = async (req, res) => {
@@ -295,19 +318,71 @@ const getActiveOrder = async (req, res) => {
 };
 
 const getVendorStats = async (req, res) => {
-    try {
-        const shop = await Shop.findOne({ vendorId: req.user._id, archivedAt: null }).lean();
-        if (!shop) fail(404, 'You do not have a shop');
-        const timezone = shop.autoSchedule?.timezone || 'Asia/Kolkata';
-        const date = moment.tz(timezone).format('YYYY-MM-DD');
-        const [liveOrders, totalProducts, revenue] = await Promise.all([
-            Order.countDocuments({ shopId: shop._id, status: { $in: ACTIVE_STATUSES } }),
-            Product.countDocuments({ shopId: shop._id }),
-            Order.aggregate([{ $match: { shopId: shop._id, status: 'delivered', createdAt: dayRange(date, timezone) } },
-                { $group: { _id: null, total: { $sum: '$totalAmount' } } }])
-        ]);
-        return res.status(200).json({ liveOrders, totalProducts, todayRevenue: revenue[0]?.total || 0 });
-    } catch (error) { return sendError(res, error); }
+  try {
+    const shop = await Shop.findOne({
+      vendorId: req.user._id,
+      archivedAt: null,
+    }).lean();
+    if (!shop) fail(404, "You do not have a shop");
+    const timezone = shop.autoSchedule?.timezone || "Asia/Kolkata";
+    const date = moment.tz(timezone).format("YYYY-MM-DD");
+    const [revenue, orderCounts, catalogCounts] = await Promise.all([
+      Order.aggregate([
+        {
+          $match: {
+            shopId: shop._id,
+            status: "delivered",
+            createdAt: dayRange(date, timezone),
+          },
+        },
+        { $group: { _id: null, total: { $sum: "$totalAmount" } } },
+      ]),
+      Order.aggregate([
+        { $match: { shopId: shop._id, status: { $in: ACTIVE_STATUSES } } },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+      Product.aggregate([
+        { $match: { shopId: shop._id } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            pending: {
+              $sum: { $cond: [{ $eq: ["$approvalStatus", "pending"] }, 1, 0] },
+            },
+            rejected: {
+              $sum: { $cond: [{ $eq: ["$approvalStatus", "rejected"] }, 1, 0] },
+            },
+            outOfStock: {
+              $sum: { $cond: [{ $eq: ["$inStock", false] }, 1, 0] },
+            },
+            hidden: { $sum: { $cond: ["$isHidden", 1, 0] } },
+          },
+        },
+      ]),
+    ]);
+    res.set("Cache-Control", "no-store");
+    return res
+      .status(200)
+      .json({
+        liveOrders: orderCounts.reduce((sum, row) => sum + row.count, 0),
+        totalProducts: catalogCounts[0]?.total || 0,
+        todayRevenue: revenue[0]?.total || 0,
+        timezone,
+        date,
+        orders: Object.fromEntries(
+          orderCounts.map((row) => [row._id, row.count]),
+        ),
+        catalog: catalogCounts[0] || {
+          pending: 0,
+          rejected: 0,
+          outOfStock: 0,
+          hidden: 0,
+        },
+      });
+  } catch (error) {
+    return sendError(res, error);
+  }
 };
 
 module.exports = { placeOrder, getCustomerOrders, getVendorOrders, getVendorStats, updateOrderStatus, cancelOrder, getAllOrdersForAdmin, getActiveOrder };

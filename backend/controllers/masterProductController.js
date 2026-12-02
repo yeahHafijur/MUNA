@@ -2,27 +2,70 @@ const MasterProduct = require('../models/MasterProduct');
 
 // Get all products from the global godown
 const getAllMasterProducts = async (req, res) => {
-    try {
-        const query = req.query.search || '';
-        const status = req.query.status;
-        let filter = {};
-        if (query) {
-            if (query.length > 100) {
-                return res.status(400).json({ message: "Search query is too long" });
-            }
-            // Escape regex metacharacters to prevent ReDoS / regex injection
-            const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            filter.name = { $regex: escaped, $options: 'i' };
-        }
-        if (status) {
-            filter.status = status;
-        }
-        
-        const products = await MasterProduct.find(filter).sort({ name: 1 }).limit(500);
-        res.status(200).json(products);
-    } catch (error) {
-        res.status(500).json({ message: "Server error" });
+  try {
+    const query = req.query.search || "";
+    const status = req.query.status;
+    let filter = {};
+    if (
+      typeof query !== "string" ||
+      query.length > 100 ||
+      (status && !["approved", "pending"].includes(status))
+    ) {
+      return res
+        .status(400)
+        .json({ message: "Invalid Godown search or status" });
     }
+    if (query) {
+      if (query.length > 100) {
+        return res.status(400).json({ message: "Search query is too long" });
+      }
+      // Escape regex metacharacters to prevent ReDoS / regex injection
+      const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.name = { $regex: escaped, $options: "i" };
+    }
+    if (status) {
+      filter.status = status;
+    }
+    if (req.query.paginated === "true") {
+      if (req.query.category) {
+        if (
+          typeof req.query.category !== "string" ||
+          req.query.category.length > 100
+        )
+          return res.status(400).json({ message: "Invalid category" });
+        filter.category = req.query.category;
+      }
+      const page = Math.max(
+        1,
+        Math.min(100000, Number.parseInt(req.query.page) || 1),
+      );
+      const limit = Math.max(
+        1,
+        Math.min(100, Number.parseInt(req.query.limit) || 24),
+      );
+      const [products, total, categories] = await Promise.all([
+        MasterProduct.find(filter)
+          .sort({ name: 1, _id: 1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .lean(),
+        MasterProduct.countDocuments(filter),
+        MasterProduct.distinct("category", status ? { status } : {}),
+      ]);
+      return res.json({
+        products,
+        categories: categories.sort(),
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      });
+    }
+
+    const products = await MasterProduct.find(filter)
+      .sort({ name: 1 })
+      .limit(500);
+    res.status(200).json(products);
+  } catch (error) {
+    res.status(500).json({ message: "Server error" });
+  }
 };
 
 // Create a new master product (Super Admin only)

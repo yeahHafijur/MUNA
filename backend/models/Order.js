@@ -14,6 +14,8 @@ const orderSchema = new mongoose.Schema({
         required: true,
         index: true
     },
+    idempotencyKey: { type: String, maxlength: 128 },
+    requestHash: { type: String },
     // 3. Kya kya order kiya? (Items ka array)
     items: [
         {
@@ -23,25 +25,27 @@ const orderSchema = new mongoose.Schema({
                 required: true
             },
             name: { type: String, required: true },
-            price: { type: Number, required: true },
-            quantity: { type: Number, required: true }
+            price: { type: Number, required: true, min: 0 },
+            quantity: { type: Number, required: true, min: 1, max: 50, validate: Number.isInteger }
         }
     ],
     // 4. Total bill kitna hua?
     totalAmount: {
         type: Number,
+        min: 0,
         required: true
     },
     // Delivery fee separate tracking ke liye
     deliveryFee: {
         type: Number,
+        min: 0,
         default: 0
     },
     // 5. Delivery Location (Customer ka pata aur lat/lng)
     deliveryLocation: {
         address: { type: String, required: true },
-        lat: { type: Number, required: true },
-        lng: { type: Number, required: true }
+        lat: { type: Number, required: true, min: -90, max: 90 },
+        lng: { type: Number, required: true, min: -180, max: 180 }
     },
     // 6. Order ka current status kya hai?
     status: {
@@ -59,6 +63,7 @@ const orderSchema = new mongoose.Schema({
     // 8. Customer Instructions
     instructions: {
         type: String,
+        maxlength: 2000,
         default: ''
     },
     // Delivery Security PIN (OTP)
@@ -79,5 +84,11 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ customerId: 1 });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ shopId: 1, status: 1, createdAt: -1, _id: -1 });
+orderSchema.index({ customerId: 1, createdAt: -1, _id: -1 });
+orderSchema.index({ customerId: 1, idempotencyKey: 1 }, {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } }
+});
 
 module.exports = mongoose.model('Order', orderSchema);

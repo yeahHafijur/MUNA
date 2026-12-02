@@ -49,4 +49,6 @@ const userSchema = new mongoose.Schema({
     }
 });
 
+userSchema.index({ googleId: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } });
+
 module.exports = mongoose.model("User", userSchema);

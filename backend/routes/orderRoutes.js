@@ -4,6 +4,7 @@ const {
     placeOrder,
     getCustomerOrders,
     getVendorOrders,
+    getVendorStats,
     updateOrderStatus,
     cancelOrder,
     getActiveOrder
@@ -17,6 +18,7 @@ router.put("/:id/cancel", protect, authorize("customer", "vendor"), cancelOrder)
 
 // 2. Vendor Routes (Sirf vendor access kar sakta hai)
 router.get("/vendor", protect, authorize("vendor"), getVendorOrders);
+router.get('/vendor/stats', protect, authorize('vendor'), getVendorStats);
 router.put("/:id/status", protect, authorize("vendor"), updateOrderStatus);
 
 // 3. Admin Routes (Super Admin)

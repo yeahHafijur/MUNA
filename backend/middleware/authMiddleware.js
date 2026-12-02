@@ -3,6 +3,7 @@ const User = require("../models/User");
 
 // 1. Protect Logic: Token verify karna
 const protect = async (req, res, next) => {
+    res.set('Cache-Control', 'no-store, private');
     let token = req.cookies?.token;
 
     // Fallback for mobile app or postman if needed
@@ -15,6 +16,7 @@ const protect = async (req, res, next) => {
 
             // JWT Secret se token ko verify karte hain
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            req.authToken = token;
 
             // Token me user ki ID hoti hai, usse hum database se user nikal kar request me save kar rahe hain
             req.user = await User.findById(decoded.id).select("-password");

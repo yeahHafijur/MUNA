@@ -42,6 +42,7 @@ const shopSchema = new mongoose.Schema({
         type: Boolean,
         default: true
     },
+    archivedAt: { type: Date, default: null },
     autoSchedule: {
         enabled: { type: Boolean, default: false },
         openTime: { type: String, default: '09:00' }, // HH:mm 24hr format
@@ -49,11 +50,11 @@ const shopSchema = new mongoose.Schema({
         timezone: { type: String, default: 'Asia/Kolkata' }
     },
     deliverySettings: {
-        minOrderAmount: { type: Number, default: 0 }, // Minimum amount for place order
-        minimumCharge: { type: Number, default: 0 }, // 1st 1km delivery charges
-        minimumDistance: { type: Number, default: 1 }, // distance in km
-        chargePerKm: { type: Number, default: 0 }, // charge for extra km
-        maxRange: { type: Number, default: 5 } // Max delivery radius in km
+        minOrderAmount: { type: Number, default: 0, min: 0 }, // Minimum amount for place order
+        minimumCharge: { type: Number, default: 0, min: 0 }, // 1st 1km delivery charges
+        minimumDistance: { type: Number, default: 1, min: 0 }, // distance in km
+        chargePerKm: { type: Number, default: 0, min: 0 }, // charge for extra km
+        maxRange: { type: Number, default: 5, min: 0.1 } // Max delivery radius in km
     },
     location: {
         type: {

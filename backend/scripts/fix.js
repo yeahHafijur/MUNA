@@ -1,7 +1,10 @@
+require('dotenv').config();
 const mongoose = require('mongoose');
 
 async function fix() {
-    await mongoose.connect('mongodb+srv://yhz01012004_db_user:xJaSdREG247oyMCJ@munacluster.dmjrufn.mongodb.net/muna?retryWrites=true&w=majority');
+    if (!process.env.MONGO_URI) throw new Error('MONGO_URI is required');
+    if (!process.argv.includes('--confirm')) throw new Error('Pass --confirm to change shop activation settings');
+    await mongoose.connect(process.env.MONGO_URI);
     const Shop = mongoose.model('Shop', new mongoose.Schema({}, {strict: false}), 'shops');
     
     // Set isActive to true for all shops

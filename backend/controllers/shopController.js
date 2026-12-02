@@ -1,5 +1,7 @@
 const Shop = require("../models/Shop");
+const mongoose = require('mongoose');
 const { getDistanceFromLatLonInKm } = require('../utils/geo');
+const { coordinates, calculateDeliveryQuote } = require('../utils/delivery');
 
 
 const getAllShops = async (req, res) => {
@@ -7,7 +9,8 @@ const getAllShops = async (req, res) => {
         const { lat, lng } = req.query;
         const parsedLat = parseFloat(lat);
         const parsedLng = parseFloat(lng);
-        const hasLocation = !isNaN(parsedLat) && !isNaN(parsedLng);
+        const hasLocation = !!coordinates(lat, lng);
+        if ((lat !== undefined || lng !== undefined) && !hasLocation) return res.status(400).json({ message: 'Invalid coordinates' });
 
         // If coordinates provided, filter by shop's dynamic delivery range ($geoNear + maxRange)
         if (hasLocation) {
@@ -100,7 +103,7 @@ const getAllShops = async (req, res) => {
 
 const getAllShopsForAdmin = async (req, res) => {
     try {
-        const query = Shop.find({})
+        const query = Shop.find({ archivedAt: null })
             .select('name address image category isOpen isActive location rating udyamNumber vendorId autoSchedule')
             .populate('vendorId', 'name email phone');
         const shops = await query.lean();
@@ -114,7 +117,7 @@ const getShopById = async (req, res) => {
     try {
         // Public endpoint — only expose the vendor's display name, never email/phone
         const shop = await Shop.findById(req.params.id).populate('vendorId', 'name').lean();
-        if (!shop) {
+        if (!shop || shop.isActive === false || shop.archivedAt) {
             return res.status(404).json({ message: "Shop not found" });
         }
         res.status(200).json(shop);
@@ -127,7 +130,7 @@ const getShopById = async (req, res) => {
 
 const getMyShop = async (req, res) => {
     try {
-        const shop = await Shop.findOne({ vendorId: req.user._id }).lean();
+        const shop = await Shop.findOne({ vendorId: req.user._id, archivedAt: null }).lean();
         if (!shop) {
             return res.status(404).json({ message: "You don't have any shop" });
         }
@@ -146,7 +149,7 @@ const createShop = async (req, res) => {
             return res.status(400).json({ message: "Please provide shop name and address" });
         }
 
-        const existingShop = await Shop.findOne({ vendorId: req.user._id });
+        const existingShop = await Shop.findOne({ vendorId: req.user._id, archivedAt: null });
         if (existingShop) {
             return res.status(400).json({ message: "A vendor can only create one shop" });
         }
@@ -186,13 +189,19 @@ const updateShop = async (req, res) => {
     try {
         const { name, address, image } = req.body;
         const shop = await Shop.findById(req.params.id);
-        if (!shop) {
+        if (!shop || shop.archivedAt) {
             return res.status(404).json({ message: "Shop not found" });
         }
         // Security Check: Kya ye shop ishi logged-in vendor ki hai? (Ya fir super_admin hai?)
         const isOwner = shop.vendorId && shop.vendorId.toString() === req.user._id.toString();
         if (!isOwner && req.user.role !== 'super_admin') {
             return res.status(403).json({ message: "Not authorized to update this shop" });
+        }
+        if (req.body.isActive !== undefined && req.user.role !== 'super_admin') {
+            return res.status(403).json({ message: 'Only an admin can change shop approval or suspension' });
+        }
+        if (req.body.lat !== undefined || req.body.lng !== undefined) {
+            if (!coordinates(req.body.lat, req.body.lng)) return res.status(400).json({ message: 'Invalid shop coordinates' });
         }
         // Super admin can change name, vendor cannot
         if (req.user.role === 'super_admin' && req.body.name) {
@@ -205,7 +214,10 @@ const updateShop = async (req, res) => {
             const vendor = await User.findById(shop.vendorId);
             if (vendor) {
                 if (req.body.vendorName) vendor.name = req.body.vendorName;
-                if (req.body.vendorEmail) vendor.email = req.body.vendorEmail;
+                if (req.body.vendorEmail && req.body.vendorEmail.trim().toLowerCase() !== vendor.email) {
+                    if (vendor.googleId || req.user.role !== 'super_admin') return res.status(400).json({ message: 'A linked Google sign-in email cannot be changed here' });
+                    vendor.email = req.body.vendorEmail.trim().toLowerCase();
+                }
                 if (req.body.vendorPhone) vendor.phone = req.body.vendorPhone;
                 await vendor.save();
             }
@@ -243,13 +255,13 @@ const updateShop = async (req, res) => {
         }
         if (req.body.deliverySettings !== undefined) {
             shop.deliverySettings = {
-                ...shop.deliverySettings,
+                ...(shop.deliverySettings.toObject?.() || shop.deliverySettings),
                 ...req.body.deliverySettings
             };
         }
         if (req.body.autoSchedule !== undefined) {
             shop.autoSchedule = {
-                ...shop.autoSchedule,
+                ...(shop.autoSchedule.toObject?.() || shop.autoSchedule),
                 ...req.body.autoSchedule
             };
         }
@@ -257,7 +269,8 @@ const updateShop = async (req, res) => {
         const updatedShop = await shop.save();
         res.status(200).json(updatedShop);
     } catch (error) {
-        console.error("calculateDelivery error:", error); res.status(500).json({ message: "Server error" });
+        console.error('[Update Shop]', error.name);
+        res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: error.name === 'ValidationError' ? 'Please check the shop settings and delivery charges' : 'Server error' });
     }
 };
 
@@ -293,36 +306,15 @@ const updateShopImage = async (req, res) => {
 const calculateDelivery = async (req, res) => {
     try {
         const { lat, lng } = req.body;
-        if (!lat || !lng) {
-            return res.status(400).json({ message: "Latitude and Longitude are required" });
-        }
-
-        const shop = await Shop.findById(req.params.id).select('location deliverySettings').lean();
+        const shop = await Shop.findById(req.params.id).select('location deliverySettings isActive archivedAt').lean();
         if (!shop) {
             return res.status(404).json({ message: "Shop not found" });
         }
 
-        const shopLat = shop.location?.coordinates?.[1] || 28.6139;
-        const shopLng = shop.location?.coordinates?.[0] || 77.2090;
-
-        const distance = getDistanceFromLatLonInKm(shopLat, shopLng, parseFloat(lat), parseFloat(lng));
-        
-        const settings = shop.deliverySettings || { minimumCharge: 10, minimumDistance: 2, chargePerKm: 5, maxRange: 5 };
-        const maxRange = settings.maxRange || 5;
-
-        if (distance > maxRange) {
-            return res.status(400).json({ message: `Ye address shop ki delivery range (${maxRange} km) se bahar hai. Aapki doori: ${distance.toFixed(1)} km.` });
-        }
-        
-        let fee = settings.minimumCharge;
-        if (distance > settings.minimumDistance) {
-            const extraKm = Math.ceil(distance - settings.minimumDistance);
-            fee += (extraKm * settings.chargePerKm);
-        }
-
-        res.status(200).json({ distance: parseFloat(distance.toFixed(2)), deliveryFee: fee });
+        const quote = calculateDeliveryQuote(shop, lat, lng);
+        res.status(200).json({ distance: Number(quote.distance.toFixed(2)), deliveryFee: quote.deliveryFee });
     } catch (error) {
-        console.error("calculateDelivery error:", error); res.status(500).json({ message: "Server error" });
+        res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Could not calculate delivery' });
     }
 };
 
@@ -338,27 +330,26 @@ const deleteShop = async (req, res) => {
             return res.status(403).json({ message: "Not authorized to delete this shop" });
         }
 
-        const shopId = shop._id;
-        const vendorId = shop.vendorId;
-
-        // Cascade Delete
-        const MasterProduct = require('../models/MasterProduct');
-        const ShopCategory = require('../models/ShopCategory');
-        const User = require('../models/User');
-
-        await MasterProduct.deleteMany({ shopId });
-        await ShopCategory.deleteMany({ shopId });
-        await shop.deleteOne();
-
-        // Check if vendor has other shops
-        const otherShops = await Shop.countDocuments({ vendorId });
-        if (otherShops === 0) {
-            await User.findByIdAndUpdate(vendorId, { role: 'customer' });
-        }
+        const Order = require('../models/Order');
+        await mongoose.connection.transaction(async session => {
+            const current = await Shop.findById(shop._id).session(session);
+            const active = await Order.exists({ shopId: shop._id, status: { $in: ['pending', 'accepted', 'preparing', 'out_for_delivery'] } }).session(session);
+            if (active) throw Object.assign(new Error('Complete or cancel active orders before removing this shop'), { statusCode: 409 });
+            // Preserve historical order references and keep global catalog records intact.
+            current.isActive = false;
+            current.isOpen = false;
+            current.archivedAt = new Date();
+            current.autoSchedule.enabled = false;
+            await current.save({ session });
+            const anotherShop = await Shop.exists({ vendorId: current.vendorId, archivedAt: null, _id: { $ne: current._id } }).session(session);
+            if (!anotherShop) await require('../models/User').findOneAndUpdate({ _id: current.vendorId, role: 'vendor' },
+                { $set: { role: 'customer' }, $inc: { tokenVersion: 1 } }, { session });
+        });
+        req.app.get('socketio')?.in(`user:${shop.vendorId}`).disconnectSockets(true);
 
         res.status(200).json({ message: "Shop deleted successfully" });
     } catch (error) {
-        console.error("calculateDelivery error:", error); res.status(500).json({ message: "Server error" });
+        res.status(error.statusCode || 500).json({ message: error.statusCode ? error.message : 'Could not remove shop' });
     }
 };
 

@@ -12,7 +12,7 @@ const compression = require("compression");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
 const ChatMessage = require("./models/ChatMessage");
-const jwt = require("jsonwebtoken");
+const { socketAuth } = require('./middleware/socketAuth');
 
 dotenv.config();
 
@@ -60,29 +60,16 @@ const io = new Server(server, {
 
 app.set('socketio', io); // Make it accessible in controllers
 
-io.use(async (socket, next) => {
-    try {
-        const token = socket.handshake.auth?.token;
-        if (!token) return next(new Error('Authentication required'));
-        
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        const User = require('./models/User');
-        const user = await User.findById(decoded.id);
-        if (!user) return next(new Error('User not found'));
-        if (decoded.tv !== user.tokenVersion) return next(new Error('Invalid token'));
-        
-        socket.user = user;
-        next();
-    } catch (err) {
-        next(new Error('Invalid token'));
-    }
-});
+io.engine.use(cookieParser());
+io.use(socketAuth);
 
 io.on("connection", (socket) => {
+    socket.join(`user:${socket.user._id}`);
     console.log(`User Connected: ${socket.id}`);
 
     socket.on("join_room", async (sessionId) => {
         try {
+            if (!mongoose.isObjectIdOrHexString(sessionId)) return;
             const ChatSession = require('./models/ChatSession');
             const session = await ChatSession.findById(sessionId);
             if (!session) return;
@@ -102,6 +89,7 @@ io.on("connection", (socket) => {
     socket.on("mark_as_read", async (data) => {
         // data: { sessionId, messageIds }
         try {
+            if (!data || !mongoose.isObjectIdOrHexString(data.sessionId) || !Array.isArray(data.messageIds) || data.messageIds.length < 1 || data.messageIds.length > 100) return;
             if (data.sessionId && data.messageIds && Array.isArray(data.messageIds) && data.messageIds.length > 0) {
                 // Security: only allow marking messages as read in sessions the user belongs to
                 const ChatSession = require('./models/ChatSession');
@@ -114,7 +102,7 @@ io.on("connection", (socket) => {
                 const validIds = data.messageIds.filter(id => mongoose.Types.ObjectId.isValid(id));
                 if (validIds.length > 0) {
                     await ChatMessage.updateMany(
-                        { _id: { $in: validIds }, sessionId: session._id },
+                        { _id: { $in: validIds }, sessionId: session._id, senderId: { $ne: socket.user._id } },
                         { $set: { isRead: true } }
                     );
                 }
@@ -187,7 +175,7 @@ const authLimiter = rateLimit({
     max: 10,
     message: { message: "Too many login attempts. Please try again later." }
 });
-app.use('/api/auth/', authLimiter);
+app.post('/api/auth/google-login', authLimiter);
 
 // Dedicated limiter for order placement — 20 orders per 15 minutes per IP
 const orderLimiter = rateLimit({

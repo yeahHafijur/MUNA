@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { googleLogin, logout, saveLocation, deleteLocation, saveFcmToken, updateProfile, deleteAccount } = require("../controllers/authController");
+const { googleLogin, logout, getSession, saveLocation, deleteLocation, saveFcmToken, updateProfile, deleteAccount } = require("../controllers/authController");
 const { protect } = require("../middleware/authMiddleware");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
@@ -24,6 +24,7 @@ const optionalProtect = async (req, res, next) => {
 };
 
 router.post("/google-login", googleLogin);
+router.get('/me', protect, getSession);
 router.post("/logout", optionalProtect, logout);
 router.post("/fcm-token", protect, saveFcmToken);
 router.post("/save-location", protect, saveLocation);

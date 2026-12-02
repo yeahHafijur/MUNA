@@ -17,9 +17,10 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const googleLogin = async (req, res) => {
     const { credential } = req.body;
 
-    if (!credential) {
+    if (typeof credential !== 'string' || !credential || credential.length > 10000) {
         return res.status(400).json({ message: "Google credential is required" });
     }
+    if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ message: 'Google sign-in is not configured on the server' });
 
     try {
         const ticket = await googleClient.verifyIdToken({
@@ -34,18 +35,24 @@ const googleLogin = async (req, res) => {
 
         const { email, name, picture, sub: googleId } = payload;
 
-        if (!email) {
+        if (!email || !googleId || payload.email_verified !== true) {
             return res.status(400).json({ message: "No email address found in Google account" });
         }
 
-        // Check if user already exists with this email
-        let user = await User.findOne({ email });
+        const normalizedEmail = email.trim().toLowerCase();
+        let user = await User.findOne({ googleId });
+        if (!user) {
+            user = await User.findOne({ email: normalizedEmail });
+            if (user?.googleId && user.googleId !== googleId) {
+                return res.status(409).json({ message: 'This email is linked to a different Google account. Please contact support.' });
+            }
+        }
 
         if (!user) {
             // Create new user from Google info
             user = await User.create({
                 name: name || "Google User",
-                email: email,
+                email: normalizedEmail,
                 googleId: googleId,
                 profilePic: picture,
                 role: "customer"
@@ -84,8 +91,8 @@ const googleLogin = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Google Auth Error:", error);
-        res.status(500).json({ message: "Google login failed. Please try again." });
+        console.error('[Google Auth]', error.name);
+        res.status(error.code === 11000 ? 409 : 401).json({ message: 'Google login failed. Please sign in again.' });
     }
 };
 
@@ -95,14 +102,16 @@ const saveLocation = async (req, res) => {
     try {
         const { name, lat, lng, address } = req.body;
         
-        if (!name || !lat || !lng) {
+        const location = require('../utils/delivery').coordinates(lat, lng);
+        if (typeof name !== 'string' || !name.trim() || name.length > 80 || !location) {
             return res.status(400).json({ message: "Name, latitude, and longitude are required" });
         }
 
         const user = await User.findById(req.user._id);
         if (!user) return res.status(404).json({ message: "User not found" });
 
-        user.savedLocations.push({ name, lat, lng, address });
+        if (user.savedLocations.length >= 20) return res.status(400).json({ message: 'You can save up to 20 locations' });
+        user.savedLocations.push({ name: name.trim(), ...location, address: typeof address === 'string' ? address.slice(0, 1000) : '' });
         await user.save();
 
         res.status(200).json({ message: "Location saved successfully", savedLocations: user.savedLocations });
@@ -168,22 +177,20 @@ const updateProfile = async (req, res) => {
     try {
         const { name, email, phone } = req.body;
         
-        if (!name || !name.trim()) {
+        if (typeof name !== 'string' || !name.trim() || name.length > 120) {
             return res.status(400).json({ message: "Name is required" });
         }
         
         const user = await User.findById(req.user._id);
         if (!user) return res.status(404).json({ message: "User not found" });
 
-        if (email && email.trim() !== user.email) {
-            const trimmedEmail = email.trim();
-            const existing = await User.findOne({ email: trimmedEmail });
-            if (existing && existing._id.toString() !== user._id.toString()) {
-                return res.status(400).json({ message: "This email is already registered" });
-            }
-            user.email = trimmedEmail;
+        if (email !== undefined && (typeof email !== 'string' || email.trim().toLowerCase() !== user.email)) {
+            return res.status(400).json({ message: 'Your sign-in email is managed by Google and cannot be changed here' });
         }
 
+        if (phone !== undefined && (typeof phone !== 'string' || !/^\d{10}$/.test(phone.trim()))) {
+            return res.status(400).json({ message: 'Enter a valid 10-digit phone number' });
+        }
         if (phone && phone.trim() !== user.phone) {
             const trimmedPhone = phone.trim();
             const existing = await User.findOne({ phone: trimmedPhone });
@@ -302,6 +309,7 @@ const logout = async (req, res) => {
             }
             // Revoke this session's token so it can't be replayed if stolen
             await User.findByIdAndUpdate(req.user._id, { $inc: { tokenVersion: 1 } });
+            req.app.get('socketio')?.in(`user:${req.user._id}`).disconnectSockets(true);
         }
 
         res.cookie('token', '', {
@@ -324,6 +332,12 @@ const logout = async (req, res) => {
     }
 };
 
+const getSession = (req, res) => {
+    const { _id, name, email, phone, role, profilePic, savedLocations } = req.user;
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json({ _id, name, email, phone, role, profilePic, savedLocations });
+};
+
 const getLocations = async (req, res) => {
     try {
         const userId = req.user.id || req.user._id;
@@ -341,6 +355,7 @@ const getLocations = async (req, res) => {
 };
 
 module.exports = {
+    getSession,
     googleLogin,
     logout,
     saveLocation,

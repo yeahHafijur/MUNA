@@ -63,6 +63,7 @@ const getNearbyItems = async (req, res) => {
 
         const items = await LiveBazarItem.find({
             status: 'active',
+            expiresAt: { $gt: new Date() },
             location: {
                 $nearSphere: {
                     $geometry: {
@@ -144,7 +145,7 @@ const deleteItem = async (req, res) => {
 // 5. Get Single Item By ID
 const getItemById = async (req, res) => {
     try {
-        const item = await LiveBazarItem.findById(req.params.id)
+        const item = await LiveBazarItem.findOne({ _id: req.params.id, expiresAt: { $gt: new Date() } })
             .populate('userId', 'name profilePicture');
             
         if (!item) return res.status(404).json({ message: "Item not found" });

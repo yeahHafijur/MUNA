@@ -4,51 +4,54 @@ const MasterProduct = require('../models/MasterProduct');
 
 const getBestsellers = async (req, res) => {
     try {
-        const { lat, lng, radius = 25 } = req.query;
-
-        if (!lat || !lng) {
-            const globalBest = await Product.find({ inStock: true, approvalStatus: 'approved' })
-                .sort({ salesCount: -1, isFeatured: -1 })
-                .limit(12)
-                .populate('shopId', 'name')
-                .lean();
-            return res.status(200).json(globalBest);
+        const { coordinates } = require('../utils/delivery');
+        const { getDistanceFromLatLonInKm } = require('../utils/geo');
+        const mongoose = require('mongoose');
+        const location = coordinates(req.query.lat, req.query.lng);
+        const hasCoordinates = req.query.lat !== undefined || req.query.lng !== undefined;
+        const radius = Number(req.query.radius ?? 25);
+        if ((hasCoordinates && !location) || !Number.isFinite(radius) || radius <= 0 || radius > 100) {
+            return res.status(400).json({ message: 'Invalid discovery location or radius' });
         }
-
-        // 1. Find nearby shops (ignoring isActive to support legacy data)
-        const nearbyShops = await Shop.find({
-            'location.coordinates': {
-                $near: {
-                    $geometry: {
-                        type: "Point",
-                        coordinates: [parseFloat(lng), parseFloat(lat)]
-                    },
-                    $maxDistance: parseFloat(radius) * 1000
-                }
-            }
-        }).select('_id').lean();
-
-        const shopIds = nearbyShops.map(s => s._id);
-
-        if (shopIds.length === 0) {
-            return res.status(200).json([]); // No nearby shops
-        }
-
-        // 2. Fetch products from these shops, sorted by salesCount
-        const bestsellers = await Product.find({
-            shopId: { $in: shopIds },
-            inStock: true,
-            approvalStatus: 'approved'
-        })
-        .sort({ salesCount: -1, isFeatured: -1 })
-        .limit(12)
-        .populate('shopId', 'name')
-        .lean();
-
-        res.status(200).json(bestsellers);
+        const shopFilter = { isActive: true, archivedAt: null };
+        if (location) shopFilter['location.coordinates'] = { $near: {
+            $geometry: { type: 'Point', coordinates: [location.lng, location.lat] },
+            $maxDistance: radius * 1000
+        } };
+        const [shops, setting] = await Promise.all([
+            Shop.find(shopFilter).select('_id location deliverySettings').lean(),
+            require('../models/Settings').findOne({ key: 'featuredItems' }).lean()
+        ]);
+        const availableShops = !location ? shops : shops.filter(shop => {
+            const point = shop.location?.coordinates;
+            const position = point?.length === 2 ? coordinates(point[1], point[0]) : null;
+            return position && getDistanceFromLatLonInKm(location.lat, location.lng, position.lat, position.lng) <= (shop.deliverySettings?.maxRange ?? 5);
+        });
+        if (!availableShops.length) return res.json([]);
+        const featuredIds = Array.isArray(setting?.value)
+            ? setting.value.filter(id => mongoose.isObjectIdOrHexString(id)).slice(0, 24) : [];
+        const featured = featuredIds.length ? await MasterProduct.find({ _id: { $in: featuredIds }, status: 'approved' }).select('name quantity').lean() : [];
+        const featureKeys = featuredIds.map(id => featured.find(item => String(item._id) === String(id)))
+            .filter(Boolean).map(item => item.name.trim().toLowerCase() + '|' + (item.quantity || '').trim().toLowerCase());
+        const pipeline = [{ $match: {
+            shopId: { $in: availableShops.map(shop => shop._id) },
+            inStock: true, approvalStatus: 'approved', isHidden: { $ne: true }
+        } }];
+        if (featureKeys.length) pipeline.push({ $addFields: { __featuredOrder: { $let: {
+            vars: { rank: { $indexOfArray: [{ $literal: featureKeys }, { $concat: [
+                { $toLower: { $trim: { input: '$name' } } }, '|',
+                { $toLower: { $trim: { input: { $ifNull: ['$quantity', ''] } } } }
+            ] }] } },
+            in: { $cond: [{ $gte: ['$$rank', 0] }, '$$rank', featureKeys.length] }
+        } } } });
+        pipeline.push({ $sort: { ...(featureKeys.length ? { __featuredOrder: 1 } : {}), salesCount: -1, isFeatured: -1, _id: 1 } }, { $limit: 12 });
+        if (featureKeys.length) pipeline.push({ $unset: '__featuredOrder' });
+        const products = await Product.aggregate(pipeline);
+        await Product.populate(products, { path: 'shopId', select: 'name isOpen' });
+        return res.json(products.map(product => ({ ...product, shopIsOpen: product.shopId?.isOpen !== false })));
     } catch (error) {
-        console.error("Bestsellers Error:", error);
-        res.status(500).json({ message: "Server error while fetching bestsellers" });
+        console.error('Bestsellers error:', error.name);
+        return res.status(500).json({ message: 'Could not load featured store products' });
     }
 };
 
@@ -57,7 +60,8 @@ const getProductsByShop = async (req, res) => {
         const { shopId } = req.params;
         const products = await Product.find({
             shopId: shopId,
-            approvalStatus: 'approved'
+            approvalStatus: 'approved',
+            isHidden: { $ne: true }
         }).limit(500).lean();
         if (!products || products.length === 0) {
             return res.status(404).json({ message: "no products found" })
@@ -130,7 +134,7 @@ const createProduct = async (req, res) => {
         if (name && typeof name === 'string') {
             // Escape regex chars to prevent regex crashes
             const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            godownItem = await MasterProduct.findOne({ name: { $regex: new RegExp(`^${escapedName}$`, 'i') } }).lean();
+            godownItem = await MasterProduct.findOne({ status: 'approved', name: { $regex: new RegExp(`^${escapedName}$`, 'i') } }).lean();
         }
         const status = godownItem ? 'approved' : 'pending';
 
@@ -179,7 +183,8 @@ const importMultipleProducts = async (req, res) => {
         }
 
         const MasterProduct = require('../models/MasterProduct');
-        const masterProducts = await MasterProduct.find({ _id: { $in: masterProductIds } }).lean();
+        if (masterProductIds.length > 100) return res.status(400).json({ message: 'Import up to 100 items at a time' });
+        const masterProducts = await MasterProduct.find({ _id: { $in: masterProductIds }, status: 'approved' }).lean();
 
         if (masterProducts.length === 0) {
             return res.status(404).json({ message: "Selected godown items not found" });
@@ -299,7 +304,8 @@ const getProductDetail = async (req, res) => {
         }
 
         // Only allow viewing if approved (or if the requester is the vendor, but customer app doesn't send token, so we restrict to approved)
-        if (product.approvalStatus && product.approvalStatus !== 'approved') {
+        const activeShop = await Shop.exists({ _id: product.shopId, isActive: true, archivedAt: null });
+        if (!activeShop || product.isHidden || (product.approvalStatus && product.approvalStatus !== 'approved')) {
             return res.status(404).json({ message: 'Product not found or pending approval' });
         }
 

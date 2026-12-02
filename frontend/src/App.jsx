@@ -34,9 +34,12 @@ const ChatInbox = lazy(() => import('./pages/ChatInbox'));
 const ChatScreen = lazy(() => import('./pages/ChatScreen'));
 
 // Vendor Pages
+const VendorLayout = lazy(() => import("./components/vendor/VendorLayout"));
 const VendorHub = lazy(() => import('./pages/vendor/VendorHub'));
 const VendorOrders = lazy(() => import('./pages/vendor/VendorOrders'));
 const VendorMenu = lazy(() => import('./pages/vendor/VendorMenu'));
+const VendorImport = lazy(() => import("./pages/vendor/VendorImport"));
+const VendorSettings = lazy(() => import("./pages/vendor/VendorSettings"));
 
 // Admin Hub & Spoke Pages
 const AdminLayout = lazy(() => import('./components/admin/AdminLayout'));
@@ -52,7 +55,6 @@ const AdminBroadcast = lazy(() => import('./pages/admin/AdminBroadcast'));
 const AdminLiveOrders = lazy(() => import('./pages/admin/AdminLiveOrders'));
 const AdminBanners = lazy(() => import('./pages/admin/AdminBanners'));
 const AdminCatalog = lazy(() => import('./pages/admin/AdminCatalog'));
-const GodownBrowser = lazy(() => import('./pages/GodownBrowser'));
 
 // Global Badge Updater Component
 const AppBadgeUpdater = () => {
@@ -75,13 +77,13 @@ const AppBadgeUpdater = () => {
 
 const AppContent = () => {
   const [showSplash, setShowSplash] = useState(() => {
-    const hasSeenSplash = sessionStorage.getItem('hasSeenSplash');
+    const hasSeenSplash = sessionStorage.getItem("hasSeenSplash");
     return !hasSeenSplash;
   });
   const location = useLocation();
 
   const handleSplashFinish = useCallback(() => {
-    sessionStorage.setItem('hasSeenSplash', 'true');
+    sessionStorage.setItem("hasSeenSplash", "true");
     setShowSplash(false);
   }, []);
 
@@ -90,20 +92,25 @@ const AppContent = () => {
   useEffect(() => {
     // onMessageListener ab ek unsubscribe function return karta hai
     const unsubscribe = onMessageListener((payload) => {
-      console.log('[App.jsx] Received foreground message ', payload);
-      toast.info(`${payload.notification?.title}: ${payload.notification?.body}`);
+      console.log("[App.jsx] Received foreground message ", payload);
+      toast.info(
+        `${payload.notification?.title}: ${payload.notification?.body}`,
+      );
 
       // Zero-API real-time UI update for notifications
-      queryClient.setQueryData(['unreadCount'], (old) => (old ? old + 1 : 1));
-      
+      queryClient.setQueryData(["unreadCount"], (old) => (old ? old + 1 : 1));
+
       // Attempt to increment chat unread count if title contains 'Message'
-      if (payload.notification?.title?.toLowerCase().includes('message')) {
-        queryClient.setQueryData(['unreadChatCount'], (old) => (old ? old + 1 : 1));
+      if (payload.notification?.title?.toLowerCase().includes("message")) {
+        queryClient.setQueryData(["unreadChatCount"], (old) =>
+          old ? old + 1 : 1,
+        );
       }
 
       // Automatic invalidation for order updates
-      if (payload.notification?.title?.toLowerCase().includes('order')) {
-        queryClient.invalidateQueries({ queryKey: ['liveOrderCount'] });
+      if (payload.notification?.title?.toLowerCase().includes("order")) {
+        queryClient.invalidateQueries({ queryKey: ["vendor-hub-stats"] });
+        queryClient.invalidateQueries({ queryKey: ["vendor-orders"] });
       }
     });
 
@@ -114,7 +121,9 @@ const AppContent = () => {
   }, [queryClient]);
 
   // Determine if we should show the global customer layout
-  const isDashboardRoute = location.pathname.startsWith('/vendor') || location.pathname.startsWith('/admin');
+  const isDashboardRoute =
+    location.pathname.startsWith("/vendor") ||
+    location.pathname.startsWith("/admin");
 
   return (
     <>
@@ -128,36 +137,63 @@ const AppContent = () => {
         // CUSTOMER FACING LAYOUT
         <div className="min-h-screen bg-gray-50 font-sans">
           <div className="max-w-4xl mx-auto p-4 pb-20">
-            <Suspense fallback={
-              <div className="fixed inset-0 z-[9999] bg-[#fdfaf3] flex flex-col items-center justify-center h-screen w-screen">
-                <div className="relative flex items-center justify-center mb-4">
-                  <div className="absolute w-16 h-16 rounded-full bg-yellow-400 opacity-30 animate-ping"></div>
-                  <div className="absolute w-12 h-12 rounded-full bg-yellow-500 opacity-40 animate-pulse"></div>
-                  <div className="z-10 text-4xl animate-bounce" style={{ animationDuration: '1s' }}>🛍️</div>
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-[9999] bg-[#fdfaf3] flex flex-col items-center justify-center h-screen w-screen">
+                  <div className="relative flex items-center justify-center mb-4">
+                    <div className="absolute w-16 h-16 rounded-full bg-yellow-400 opacity-30 animate-ping"></div>
+                    <div className="absolute w-12 h-12 rounded-full bg-yellow-500 opacity-40 animate-pulse"></div>
+                    <div
+                      className="z-10 text-4xl animate-bounce"
+                      style={{ animationDuration: "1s" }}
+                    >
+                      🛍️
+                    </div>
+                  </div>
+                  <div className="text-yellow-600 font-black tracking-[0.2em] text-xs animate-pulse">
+                    LOADING
+                  </div>
                 </div>
-                <div className="text-yellow-600 font-black tracking-[0.2em] text-xs animate-pulse">LOADING</div>
-              </div>
-            }>
+              }
+            >
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/shop/:id" element={<ShopDetail />} />
-                <Route path="/shop/:shopId/product/:productId" element={<ProductDetail />} />
+                <Route
+                  path="/shop/:shopId/product/:productId"
+                  element={<ProductDetail />}
+                />
                 <Route path="/cart" element={<Cart />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/profile/orders" element={<CustomerOrders />} />
-                <Route path="/orders" element={<Navigate to="/profile/orders" replace />} />
-                <Route path="/profile/settings" element={<CustomerSettings />} />
+                <Route
+                  path="/orders"
+                  element={<Navigate to="/profile/orders" replace />}
+                />
+                <Route
+                  path="/profile/settings"
+                  element={<CustomerSettings />}
+                />
                 <Route path="/profile/wishlist" element={<Wishlist />} />
-                <Route path="/profile/vendor-request" element={<VendorRequestForm />} />
+                <Route
+                  path="/profile/vendor-request"
+                  element={<VendorRequestForm />}
+                />
                 <Route path="/search" element={<Search />} />
                 <Route path="/notifications" element={<Notifications />} />
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/all-stores" element={<AllStores />} />
                 <Route path="/stores" element={<AllStores />} />
                 <Route path="/daily-market" element={<DailyMarket />} />
-                <Route path="/daily-market/post" element={<DailyMarketPost />} />
-                <Route path="/daily-market/item/:id" element={<DailyMarketItemDetail />} />
+                <Route
+                  path="/daily-market/post"
+                  element={<DailyMarketPost />}
+                />
+                <Route
+                  path="/daily-market/item/:id"
+                  element={<DailyMarketItemDetail />}
+                />
                 <Route path="/chat" element={<ChatInbox />} />
                 <Route path="/chat/:sessionId" element={<ChatScreen />} />
               </Routes>
@@ -167,42 +203,78 @@ const AppContent = () => {
         </div>
       ) : (
         // DASHBOARD LAYOUT (Full width, no global Navbar)
-        <Suspense fallback={
-          <div className="flex flex-col items-center justify-center h-screen bg-[#fdfaf3]">
-            <div className="relative flex items-center justify-center mb-4">
-              <div className="absolute w-16 h-16 rounded-full bg-yellow-400 opacity-30 animate-ping"></div>
-              <div className="absolute w-12 h-12 rounded-full bg-yellow-500 opacity-40 animate-pulse"></div>
-              <div className="z-10 text-4xl animate-bounce" style={{ animationDuration: '1s' }}>🛍️</div>
+        <Suspense
+          fallback={
+            <div className="flex flex-col items-center justify-center h-screen bg-[#fdfaf3]">
+              <div className="relative flex items-center justify-center mb-4">
+                <div className="absolute w-16 h-16 rounded-full bg-yellow-400 opacity-30 animate-ping"></div>
+                <div className="absolute w-12 h-12 rounded-full bg-yellow-500 opacity-40 animate-pulse"></div>
+                <div
+                  className="z-10 text-4xl animate-bounce"
+                  style={{ animationDuration: "1s" }}
+                >
+                  🛍️
+                </div>
+              </div>
+              <div className="text-yellow-600 font-black tracking-[0.2em] text-xs animate-pulse">
+                LOADING
+              </div>
             </div>
-            <div className="text-yellow-600 font-black tracking-[0.2em] text-xs animate-pulse">LOADING</div>
-          </div>
-        }>
+          }
+        >
           <Routes>
-            {/* Vendor Full Screen Pages */}
-            <Route path="/vendor" element={<VendorHub />} />
-            <Route path="/vendor/orders" element={<VendorOrders />} />
-            <Route path="/vendor/menu" element={<VendorMenu />} />
-            <Route path="/vendor/godown" element={<GodownBrowser />} />
-
-            {/* KEEP OLD ROUTES AS REDIRECTS TEMPORARILY */}
-            <Route path="/vendor-dashboard" element={<Navigate to="/vendor" replace />} />
-            <Route path="/vendor-godown" element={<Navigate to="/vendor/godown" replace />} />
+            <Route element={<VendorLayout />}>
+              <Route path="/vendor" element={<VendorHub />} />
+              <Route path="/vendor/orders" element={<VendorOrders />} />
+              <Route path="/vendor/catalog" element={<VendorMenu />} />
+              <Route path="/vendor/import" element={<VendorImport />} />
+              <Route path="/vendor/settings" element={<VendorSettings />} />
+              <Route
+                path="/vendor/menu"
+                element={<Navigate to={{ pathname: '/vendor/catalog', search: location.search }} replace />}
+              />
+              <Route
+                path="/vendor/godown"
+                element={<Navigate to={{ pathname: '/vendor/import', search: location.search }} replace />}
+              />
+              <Route
+                path="/vendor-dashboard"
+                element={<Navigate to="/vendor" replace />}
+              />
+              <Route
+                path="/vendor-godown"
+                element={<Navigate to={{ pathname: '/vendor/import', search: location.search }} replace />}
+              />
+              <Route
+                path="/vendor/*"
+                element={<Navigate to="/vendor" replace />}
+              />
+            </Route>
 
             <Route element={<AdminLayout />}>
-            <Route path="/admin-dashboard" element={<Navigate to="/admin" replace />} />
-            <Route path="/admin" element={<AdminHub />} />
-            <Route path="/admin/live-orders" element={<AdminLiveOrders />} />
-            <Route path="/admin/onboard" element={<AdminOnboard />} />
-            <Route path="/admin/shops" element={<AdminShops />} />
-            <Route path="/admin/categories" element={<AdminCategories />} />
-            <Route path="/admin/godown" element={<AdminGodown />} />
-            <Route path="/admin/approvals" element={<AdminApprovals />} />
-            <Route path="/admin/vendor-requests" element={<AdminVendorRequests />} />
-            <Route path="/admin/broadcast" element={<AdminBroadcast />} />
-            <Route path="/admin/settings" element={<AdminSettings />} />
-            <Route path="/admin/banners" element={<AdminBanners />} />
-            <Route path="/admin/catalog/:shopId" element={<AdminCatalog />} />
-            <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
+              <Route
+                path="/admin-dashboard"
+                element={<Navigate to="/admin" replace />}
+              />
+              <Route path="/admin" element={<AdminHub />} />
+              <Route path="/admin/live-orders" element={<AdminLiveOrders />} />
+              <Route path="/admin/onboard" element={<AdminOnboard />} />
+              <Route path="/admin/shops" element={<AdminShops />} />
+              <Route path="/admin/categories" element={<AdminCategories />} />
+              <Route path="/admin/godown" element={<AdminGodown />} />
+              <Route path="/admin/approvals" element={<AdminApprovals />} />
+              <Route
+                path="/admin/vendor-requests"
+                element={<AdminVendorRequests />}
+              />
+              <Route path="/admin/broadcast" element={<AdminBroadcast />} />
+              <Route path="/admin/settings" element={<AdminSettings />} />
+              <Route path="/admin/banners" element={<AdminBanners />} />
+              <Route path="/admin/catalog/:shopId" element={<AdminCatalog />} />
+              <Route
+                path="/admin/*"
+                element={<Navigate to="/admin" replace />}
+              />
             </Route>
           </Routes>
         </Suspense>

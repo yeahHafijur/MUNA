@@ -39,7 +39,7 @@ Work started on 2026-11-03 from de0c674. This records the first implementation b
 - Align native chat endpoints and message fields. Keep unfinished native marketplace screens gated until their contracts and navigation work.
 - Finish customer/vendor history pagination UI and consistent timezone-aware date controls. Server filtering and active-status filtering are implemented.
 - Align native discovery, search and recommendations with vendor delivery radii; complete hidden/inactive filtering across all public discovery endpoints.
-- Transactional admin onboarding is implemented and tested; finish moderation/import transaction and idempotency coverage.
+- Transactional admin onboarding and vendor Godown imports are implemented and tested; finish admin moderation/import transaction and idempotency coverage. See `docs/vendor-workspace.md` for vendor-workspace verification.
 - Normalize base64/multipart upload validation and cleanup of orphaned Cloudinary assets.
 - Remove fabricated discount/MRP/ETA display data, optimize media and profile long native lists.
 - Clean up remaining legacy lint errors and add full browser/native E2E coverage to the release gate.

@@ -176,7 +176,7 @@ const Profile = () => {
                     {/* ── VENDOR DASHBOARD BANNER ── */}
                     {user?.role === 'vendor' && (
                         <div
-                            onClick={() => { if (navigator.vibrate) navigator.vibrate(40); navigate('/vendor-dashboard'); }}
+                            onClick={() => { if (navigator.vibrate) navigator.vibrate(40); navigate('/vendor'); }}
                             className="flex items-center justify-between bg-slate-900 p-4 rounded-2xl mb-6 shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
                         >
                             <div className="flex items-center gap-3">

@@ -72,6 +72,8 @@ The original MUNA interface is preserved. See [UI preservation notes](docs/desig
 
 The web [admin workspace](docs/admin-workspace.md) connects operations, shop onboarding, catalogue management and storefront content through shared navigation and scoped workflows.
 
+The web [vendor workspace](docs/vendor-workspace.md) connects the order queue, catalogue, Godown imports and shop settings with owner-scoped data and shared navigation.
+
 ## Deployment
 
 The web deployment proxies API and Socket.IO polling requests to the backend. Native API configuration and the existing Play Store package/signing identity must be preserved when shipping an update. New unique indexes require a staging preflight for duplicate data. Previously exposed credentials must be rotated before deployment or publishing the repository history.

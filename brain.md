@@ -1,12 +1,14 @@
 # 🧠 MUNA Project Brain
 
-> **For any AI assistant:** read this before touching code. Last checked **2026-12-02** against the stabilization working tree based on `de0c674`. See `docs/stabilization.md` for implemented changes and remaining work.
+> **For any AI assistant:** read this before touching code. Last checked **2026-12-03** against the working tree based on `116358a`. See `docs/stabilization.md` for implemented changes and remaining work.
 >
 > **Rule:** this file drifts. If a status claim here contradicts the code, **trust the code** and fix this file in the same PR.
 
 UI decision (2026-12-02): the user rejected the redesigns and asked to keep MUNA's original identity. Original layouts, navigation, fonts, colors and branding are restored. Do not redesign the UI without a new explicit request. Preserve the security, checkout, cache/session, delivery and performance fixes. Native top-layer dialogs fix the reported popup overlap without replacing the original visual theme. See `docs/design-system.md`.
 
 Admin workspace (2026-12-02): the user explicitly requested a better-organized, connected admin panel. Admin routes now share grouped navigation, guarded access, real summary counts and shop context. Shop/catalogue/order/request flows are linked, filters survive navigation, onboarding is transactional, and storefront settings are connected to their existing customer surfaces. Customer branding/layout and native screens are not redesigned. See `docs/admin-workspace.md`.
+
+Vendor workspace (2026-12-03): the web vendor area now has five canonical sections under a shared guarded layout: overview, orders, catalogue, Godown import and settings. Duplicate import paths redirect to one transactional import flow; orders/catalogue use server pagination and persistent filters, and settings include delivery/scheduling/notifications. Customer branding and native navigation remain unchanged. See `docs/vendor-workspace.md` for verification and deployment limits. The user authorized publishing these changes before starting account/profile work.
 
 ---
 
@@ -199,4 +201,3 @@ Commit `19118bc` was a dedicated hardening pass. Before "simplifying" any of the
 ---
 
 > **Where to start:** read `docs/stabilization.md`, inspect the current worktree, and continue the remaining audit items. Credential rotation, staging verification and the existing signing identity remain release considerations.
-

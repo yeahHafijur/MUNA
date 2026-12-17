@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { GoogleLogin } from '@react-oauth/google';
+import { accountReturnPath } from '../utils/accountWorkspace';
 
 const Login = () => {
     const [error, setError] = useState('');
@@ -41,17 +42,18 @@ const Login = () => {
                     role: data.role,
                     profilePic: data.profilePic,
                     savedLocations: data.savedLocations || [],
+                    locationsVersion: data.locationsVersion || 0,
                 },
                 data.token,
             );
 
             if (data.role === 'vendor') {
-                navigate('/vendor');
+                navigate(location.state?.from === '/cart' ? '/cart' : '/vendor', { replace: true });
             } else if (data.role === 'super_admin') {
                 const destination = location.state?.from;
                 navigate(typeof destination === 'string' && /^\/admin(?:\/|$)/.test(destination) ? destination : '/admin', { replace: true });
             } else {
-                navigate('/');
+                navigate(accountReturnPath(location.state?.from), { replace: true });
             }
         } catch (err) {
             setError(err.message);

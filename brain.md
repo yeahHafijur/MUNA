@@ -1,6 +1,6 @@
 # 🧠 MUNA Project Brain
 
-> **For any AI assistant:** read this before touching code. Last checked **2026-12-03** against the working tree based on `116358a`. See `docs/stabilization.md` for implemented changes and remaining work.
+> **For any AI assistant:** read this before touching code. Last checked **2026-12-03** against the working tree based on `3107a39`. See `docs/stabilization.md` for implemented changes and remaining work.
 >
 > **Rule:** this file drifts. If a status claim here contradicts the code, **trust the code** and fix this file in the same PR.
 
@@ -8,7 +8,11 @@ UI decision (2026-12-02): the user rejected the redesigns and asked to keep MUNA
 
 Admin workspace (2026-12-02): the user explicitly requested a better-organized, connected admin panel. Admin routes now share grouped navigation, guarded access, real summary counts and shop context. Shop/catalogue/order/request flows are linked, filters survive navigation, onboarding is transactional, and storefront settings are connected to their existing customer surfaces. Customer branding/layout and native screens are not redesigned. See `docs/admin-workspace.md`.
 
-Vendor workspace (2026-12-03): the web vendor area now has five canonical sections under a shared guarded layout: overview, orders, catalogue, Godown import and settings. Duplicate import paths redirect to one transactional import flow; orders/catalogue use server pagination and persistent filters, and settings include delivery/scheduling/notifications. Customer branding and native navigation remain unchanged. See `docs/vendor-workspace.md` for verification and deployment limits. The user authorized publishing these changes before starting account/profile work.
+Vendor workspace (2026-12-03): the web vendor area now has five canonical sections under a shared guarded layout: overview, orders, catalogue, Godown import and settings. Duplicate import paths redirect to one transactional import flow; orders/catalogue use server pagination and persistent filters, and settings include delivery/scheduling/notifications. Customer branding and native navigation remain unchanged. See `docs/vendor-workspace.md` for verification and deployment limits. Published as `92ade53` and `3107a39` before starting account/profile work, as the user requested.
+
+Account workspace (2026-12-03): account home, personal details, saved addresses and settings now have connected web routes, with existing customer branding/navigation retained. Address writes are owner-scoped, atomic, versioned and retry-safe; checkout shares the same account state. Logout reports uncertain revocation honestly, and transactional account deletion blocks active orders and checkout races. Persistent remembered identity no longer includes addresses or phone. This new batch remains local, not committed or pushed. See `docs/account-workspace.md` for verification, compatibility and release limits.
+
+Daily Market (2026-12-03): revived web/native nearby listings, real photo posting, owner sold/delete controls and buyer/seller conversations. Listings and messages are retry-safe; public seller contacts/exact pins are omitted, expiry is checked before TTL deletion, and chat requires verified membership. Web socket chat and native foreground polling use the same routes. Verified with 75 backend tests, 37 frontend tests, 23 isolated browser captures, targeted lint, native typecheck and production web/Android exports. Account and market batches remain local, not committed or pushed. Physical-device/FCM/Cloudinary and staging checks remain; see `docs/daily-market.md`.
 
 ---
 
@@ -81,7 +85,7 @@ Google Sign-In only (no password field anywhere). `POST /api/auth/google-login` 
 ## 5. What actually ships today
 
 ### Customer (web + app)
-Homepage with sticky search, banners, shop-by-category, quick-delivery stores, bestsellers, curated collections, and an active-order tracker. Shop pages, product detail, wishlist, global search, cart with GPS address picker + saved addresses (Home/Office/Other) + 1-tap quick GPS, order placement with instructions, order history, notification inbox, privacy policy, onboarding slides (app only). Native Daily Market currently shows a coming-soon screen; its draft marketplace/chat contracts still need work.
+Homepage with sticky search, banners, shop-by-category, quick-delivery stores, bestsellers, curated collections, and an active-order tracker. Shop pages, product detail, wishlist, global search, cart with GPS address picker + saved addresses (Home/Office/Other) + 1-tap quick GPS, order placement with instructions, order history, notification inbox, privacy policy, onboarding slides (app only). The local Daily Market revival replaces native placeholders and reconnects web/native nearby search, posting, owner controls and buyer/seller chat to one API contract. Web uses live socket rooms; native uses focused foreground polling. This batch is not pushed/deployed; see `docs/daily-market.md` for tests and release limits.
 
 ### Vendor (web + app)
 Hub/dashboard, order queue with status transitions and the delivery-PIN prompt, order history with date filters + search, menu/catalog CRUD, category management with reorder, Godown import (single + multi), shop settings (delivery pricing, auto open/close), Call Customer button. The RN app adds `useVendorAlarm` — a loud ringtone on the `new-orders-v2` Android channel for incoming orders.

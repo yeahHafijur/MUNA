@@ -1,190 +1,277 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Send } from 'lucide-react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    FlatList,
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    Text,
+    TextInput,
+    View,
+} from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import {
+    useInfiniteQuery,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Send } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import {
+    marketAPI,
+    marketError,
+    marketOther,
+    marketRetryId,
+    type MarketMessage,
+} from '@/api/marketplace';
+import {
+    useMarketForeground,
+    useMarketAccountGuard,
+} from '@/hooks/useMarketLifecycle';
+import {
+    MarketScreen,
+    MarketFailure,
+    MarketLoading,
+} from '@/components/market/MarketUI';
+import Button from '@/components/ui/Button';
+import { formatTime } from '@/utils/format';
 
-const formatTime = (dateString: string) => {
-    const d = new Date(dateString);
-    let h = d.getHours();
-    let m: string | number = d.getMinutes();
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    h = h % 12;
-    h = h ? h : 12;
-    m = m < 10 ? '0' + m : m;
-    return `${h}:${m} ${ampm}`;
-};
-
-export default function ChatDetailScreen() {
-    const { sessionId } = useLocalSearchParams();
-    const router = useRouter();
-    const { user, token } = useAuth();
-    const queryClient = useQueryClient();
-    const scrollViewRef = useRef<ScrollView>(null);
-    const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    
-    useEffect(() => {
-        return () => {
-            if (scrollTimeoutRef.current) {
-                clearTimeout(scrollTimeoutRef.current);
-            }
-        };
-    }, []);
-    
-    const [newMessage, setNewMessage] = useState('');
-
-    const { data: session, isLoading } = useQuery({
-        queryKey: ['chat-session', sessionId],
-        queryFn: async () => {
-            const res = await api.get(`/api/chat/session/${sessionId}`);
-            return res.data;
-        },
+export default function MarketConversation() {
+    const isCurrentAccount = useMarketAccountGuard();
+    const { sessionId } = useLocalSearchParams<{ sessionId: string }>(),
+        { user } = useAuth(),
+        client = useQueryClient(),
+        foreground = useMarketForeground(),
+        insets = useSafeAreaInsets();
+    const [text, setText] = useState(''),
+        [busy, setBusy] = useState(false),
+        [error, setError] = useState('');
+    const lock = useRef(false),
+        retry = useRef({ text: '', id: '' });
+    const enabled =
+        foreground && !!user && /^[a-f\d]{24}$/i.test(sessionId || '');
+    const room = useQuery({
+        queryKey: ['market-chat', user?._id, sessionId],
+        queryFn: ({ signal }) => marketAPI.chat(sessionId, signal),
+        enabled,
+        staleTime: 10000,
+        refetchInterval: foreground ? 45000 : false,
     });
-
-    const sendMessageMutation = useMutation({
-        mutationFn: async (content: string) => {
-            const res = await api.post(`/api/chat/message/${sessionId}`, { content });
-            return res.data;
-        },
-        onSuccess: (newMsg) => {
-            setNewMessage('');
-            queryClient.setQueryData(['chat-session', sessionId], (oldData: any) => {
-                if (!oldData) return oldData;
-                return {
-                    ...oldData,
-                    messages: [...(oldData.messages || []), newMsg]
-                };
+    const key = ['market-messages', user?._id, sessionId];
+    const history = useInfiniteQuery({
+        queryKey: key,
+        initialPageParam: null as string | null,
+        queryFn: ({ pageParam, signal }) =>
+            marketAPI.messages(sessionId, pageParam, signal),
+        getNextPageParam: (last) => last.nextBefore || undefined,
+        enabled: enabled && !!room.data,
+        staleTime: 0,
+        refetchInterval: foreground ? 30000 : false,
+    });
+    const messages = useMemo(() => {
+        const seen = new Set<string>();
+        return (history.data?.pages || [])
+            .flatMap((page) => [...page.messages].reverse())
+            .filter((item) => {
+                if (seen.has(item._id)) return false;
+                seen.add(item._id);
+                return true;
             });
-            if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
-            scrollTimeoutRef.current = setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
+    }, [history.data]);
+    useEffect(() => {
+        if (!history.dataUpdatedAt) return;
+        void client.invalidateQueries({
+            queryKey: ['market-chats', user?._id],
+        });
+    }, [client, user?._id, history.dataUpdatedAt]);
+    const other = room.data ? marketOther(room.data, user?._id) : null;
+    const send = async () => {
+        const value = text.trim();
+        if (lock.current || !value || !other || value.length > 4000) return;
+        lock.current = true;
+        setBusy(true);
+        setError('');
+        if (retry.current.text !== value)
+            retry.current = { text: value, id: marketRetryId() };
+        try {
+            const message = await marketAPI.send(
+                sessionId,
+                value,
+                retry.current.id,
+            );
+            if (!isCurrentAccount(user?._id)) return;
+            client.setQueryData(key, (data: typeof history.data) =>
+                data
+                    ? {
+                          ...data,
+                          pages: data.pages.map((page, index) =>
+                              index === 0
+                                  ? {
+                                        ...page,
+                                        messages: [
+                                            ...page.messages.filter(
+                                                (item) =>
+                                                    item._id !== message._id,
+                                            ),
+                                            message,
+                                        ],
+                                    }
+                                  : page,
+                          ),
+                      }
+                    : data,
+            );
+            setText('');
+            retry.current = { text: '', id: '' };
+            void client.invalidateQueries({
+                queryKey: ['market-chats', user?._id],
+            });
+        } catch (error) {
+            setError(marketError(error));
+        } finally {
+            lock.current = false;
+            setBusy(false);
         }
-    });
-
-    const handleSend = () => {
-        if (!newMessage.trim()) return;
-        sendMessageMutation.mutate(newMessage.trim());
     };
-
-    if (isLoading) {
+    const renderMessage = ({ item }: { item: MarketMessage }) => {
+        const mine = item.senderId === user?._id;
         return (
-            <View className="flex-1 items-center justify-center bg-white">
-                <ActivityIndicator size="large" color="#fbbf24" />
+            <View
+                className={
+                    mine
+                        ? 'self-end rounded-lg bg-amber-200 px-3 py-2 my-1'
+                        : 'self-start rounded-lg bg-white border border-slate-200 px-3 py-2 my-1'
+                }
+                style={{ maxWidth: '86%' }}
+            >
+                <Text className="text-base text-slate-900">{item.text}</Text>
+                <Text className="text-[10px] text-slate-500 mt-1 text-right">
+                    {formatTime(item.createdAt)}
+                    {mine ? (item.isRead ? ' | Read' : ' | Sent') : ''}
+                </Text>
             </View>
         );
-    }
-
-    if (!session) {
-        return (
-            <View className="flex-1 items-center justify-center bg-white">
-                <Text>Chat not found.</Text>
-            </View>
-        );
-    }
-
-    const otherParticipant = session.participants?.find((p: any) => p._id !== user?._id);
-    const otherName = otherParticipant?.name || 'MUNA User';
-    const messages = session.messages || [];
-
+    };
     return (
-        <KeyboardAvoidingView 
-            style={{ flex: 1 }} 
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-            <View className="flex-1 bg-slate-50">
-                {/* Header */}
-                <View className="bg-white border-b border-slate-100 pt-12 px-4 pb-3 shadow-sm flex-row items-center gap-3 z-10">
-                    <TouchableOpacity onPress={() => router.back()} className="p-1">
-                        <ArrowLeft size={24} color="#0f172a" />
-                    </TouchableOpacity>
-                    <View className="flex-row items-center gap-3">
-                        <View className="w-10 h-10 bg-amber-100 rounded-full items-center justify-center border border-amber-200">
-                            <Text className="text-[16px]">👤</Text>
-                        </View>
-                        <View>
-                            <Text className="text-[16px] font-black text-slate-900">{otherName}</Text>
-                            {session.item && (
-                                <Text className="text-[11px] font-bold text-slate-500">
-                                    Re: {session.item.title}
-                                </Text>
-                            )}
-                        </View>
-                    </View>
-                </View>
-
-                {/* Messages */}
-                <ScrollView 
-                    ref={scrollViewRef}
-                    className="flex-1 px-4" 
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{ paddingVertical: 20 }}
-                    onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
-                >
-                    <View className="items-center mb-6">
-                        <View className="bg-slate-200/50 px-3 py-1 rounded-full">
-                            <Text className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                                {(() => {
-                                    const d = new Date();
-                                    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-                                    return `${d.getDate()} ${months[d.getMonth()]}`;
-                                })()}
+        <MarketScreen title={other?.name || 'Conversation'} back="/chat">
+            <KeyboardAvoidingView
+                className="flex-1"
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            >
+                {room.isLoading ? (
+                    <MarketLoading />
+                ) : room.isError ? (
+                    <MarketFailure
+                        error={room.error}
+                        retry={() => void room.refetch()}
+                    />
+                ) : !room.data ? (
+                    <Text className="p-8 text-center">
+                        Conversation unavailable
+                    </Text>
+                ) : (
+                    <>
+                        <View className="bg-white px-4 py-3 border-b border-slate-200">
+                            <Text
+                                numberOfLines={1}
+                                className="text-sm text-slate-600"
+                            >
+                                {room.data.itemId?.title ||
+                                    room.data.listingSnapshot?.title ||
+                                    'Listing unavailable'}
                             </Text>
                         </View>
-                    </View>
-
-                    {messages.map((msg: any) => {
-                        const isMe = msg.sender?._id === user?._id || msg.sender === user?._id;
-
-                        return (
-                            <View 
-                                key={msg._id} 
-                                className={`mb-4 flex-row ${isMe ? 'justify-end' : 'justify-start'}`}
-                            >
-                                <View className={`max-w-[80%] px-4 py-3 rounded-2xl ${
-                                    isMe 
-                                    ? 'bg-emerald-600 rounded-tr-sm shadow-sm' 
-                                    : 'bg-white border border-slate-100 rounded-tl-sm shadow-sm'
-                                }`}>
-                                    <Text className={`text-[14px] leading-relaxed ${isMe ? 'text-white' : 'text-slate-800'}`}>
-                                        {msg.content}
-                                    </Text>
-                                    <Text className={`text-[10px] font-bold mt-1 text-right ${isMe ? 'text-emerald-200' : 'text-slate-400'}`}>
-                                        {formatTime(msg.createdAt)}
-                                    </Text>
-                                </View>
-                            </View>
-                        );
-                    })}
-                </ScrollView>
-
-                {/* Input Area */}
-                <View className="bg-white border-t border-slate-100 p-4 pb-8 flex-row items-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-                    <View className="flex-1 bg-slate-50 border border-slate-200 rounded-2xl min-h-[48px] max-h-[120px] px-4 py-3 justify-center">
-                        <TextInput 
-                            className="text-[15px] text-slate-900"
-                            placeholder="Type a message..."
-                            placeholderTextColor="#94a3b8"
-                            multiline
-                            value={newMessage}
-                            onChangeText={setNewMessage}
-                            style={{ maxHeight: 100 }}
-                        />
-                    </View>
-                    <TouchableOpacity 
-                        onPress={handleSend}
-                        disabled={!newMessage.trim() || sendMessageMutation.isPending}
-                        className={`w-12 h-12 rounded-full items-center justify-center shadow-sm
-                        ${!newMessage.trim() ? 'bg-slate-200' : 'bg-amber-400'}`}
-                    >
-                        {sendMessageMutation.isPending ? (
-                            <ActivityIndicator size="small" color="#451a03" />
+                        {history.isError ? (
+                            <MarketFailure
+                                error={history.error}
+                                retry={() => void history.refetch()}
+                            />
+                        ) : history.isLoading ? (
+                            <MarketLoading />
                         ) : (
-                            <Send size={20} color={!newMessage.trim() ? '#94a3b8' : '#451a03'} style={{ marginLeft: 2 }} />
+                            <FlatList
+                                inverted
+                                className="flex-1"
+                                data={messages}
+                                keyExtractor={(item) => item._id}
+                                renderItem={renderMessage}
+                                contentContainerStyle={{ padding: 12 }}
+                                keyboardShouldPersistTaps="handled"
+                                ListEmptyComponent={
+                                    <Text className="p-8 text-slate-500 text-center">
+                                        No messages yet
+                                    </Text>
+                                }
+                                ListFooterComponent={
+                                    history.hasNextPage ? (
+                                        <Button
+                                            variant="ghost"
+                                            isLoading={
+                                                history.isFetchingNextPage
+                                            }
+                                            onPress={() =>
+                                                void history.fetchNextPage()
+                                            }
+                                        >
+                                            Earlier messages
+                                        </Button>
+                                    ) : null
+                                }
+                            />
                         )}
-                    </TouchableOpacity>
-                </View>
-            </View>
-        </KeyboardAvoidingView>
+                        {error ? (
+                            <Text
+                                accessibilityRole="alert"
+                                className="px-4 py-2 text-sm text-rose-700"
+                            >
+                                {error}
+                            </Text>
+                        ) : null}
+                        {!other ? (
+                            <Text className="px-4 py-4 text-slate-500">
+                                This account is no longer available
+                            </Text>
+                        ) : (
+                            <View
+                                style={{
+                                    paddingBottom: Math.max(insets.bottom, 12),
+                                }}
+                                className="bg-white border-t border-slate-200 px-3 pt-3 flex-row items-end gap-3"
+                            >
+                                <TextInput
+                                    accessibilityLabel="Message"
+                                    placeholder="Message"
+                                    value={text}
+                                    onChangeText={setText}
+                                    editable={!busy}
+                                    multiline
+                                    maxLength={4000}
+                                    className="flex-1 bg-slate-100 rounded-lg px-3 py-3 text-base text-slate-900"
+                                    style={{ maxHeight: 120 }}
+                                />
+                                <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={
+                                        busy
+                                            ? 'Sending message'
+                                            : 'Send message'
+                                    }
+                                    disabled={
+                                        busy || !text.trim() || !history.data
+                                    }
+                                    onPress={() => void send()}
+                                    className="bg-amber-300 rounded-lg p-3"
+                                    style={{
+                                        opacity: busy || !text.trim() ? 0.4 : 1,
+                                    }}
+                                >
+                                    <Send size={23} color="#334638" />
+                                </Pressable>
+                            </View>
+                        )}
+                    </>
+                )}
+            </KeyboardAvoidingView>
+        </MarketScreen>
     );
 }

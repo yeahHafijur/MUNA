@@ -1,324 +1,543 @@
-import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import {
+    ArrowLeft,
+    Search as SearchIcon,
+    X,
+    Store,
+    Package,
+    ShoppingBag,
+    ChevronRight,
+    ChevronLeft,
+    RefreshCw,
+    Plus,
+} from 'lucide-react';
 import { useCart } from '../context/CartContext';
-import { toast } from 'react-toastify';
+import Modal from '../components/ui/Modal';
+import QuantityControl from '../components/shopping/QuantityControl';
+import { shopIdOf } from '../utils/cartState';
+import {
+    money,
+    categoryLabel,
+    searchPage,
+    searchParams as updateParams,
+} from '../utils/shopping';
+import { fetchAccountJSON as fetchJSON } from '../utils/accountWorkspace';
 import { optimizeImage } from '../utils/imageUtils';
-import ProductCard from '../components/ProductCard';
+import '../components/shopping/shopping.css';
 
-/* ─── Sharp Premium Outlined Icons ─── */
-const IcoSearch = () => (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-    </svg>
-);
-
-const IcoBack = () => (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-    </svg>
-);
-
-const IcoTime = () => (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} className="w-3 h-3 mr-1">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-    </svg>
-);
-
-const SearchSkeleton = () => (
-    <div className="mb-6">
-        <div className="h-3 w-24 bg-slate-200 rounded mb-4 animate-pulse" />
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            {[1, 2, 3, 4].map(i => (
-                <div key={i} className="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-sm">
-                    <div className="h-28 bg-slate-50 animate-pulse" />
-                    <div className="p-3">
-                        <div className="h-3 w-3/4 bg-slate-200 rounded animate-pulse mb-2" />
-                        <div className="h-2.5 w-1/2 bg-slate-100 rounded animate-pulse" />
-                    </div>
-                </div>
-            ))}
-        </div>
-    </div>
-);
-
-const Search = () => {
-    const navigate = useNavigate();
-    const location = useLocation();
-    const { cartItems, addToCart, updateQuantity, overrideAndReplaceCart } = useCart();
-
-    const [query, setQuery] = useState(() => {
-        const searchParams = new URLSearchParams(location.search);
-        return searchParams.get('q') || '';
-    });
-    const [debouncedQuery, setDebouncedQuery] = useState(query);
-    const [replacePrompt, setReplacePrompt] = useState(null);
-
-    const inputRef = useRef(null);
-
-    // Auto-focus input on mount
-    useEffect(() => {
-        if (inputRef.current) {
-            inputRef.current.focus();
-        }
-    }, []);
-
-    // 🚀 400ms Debounce Hook Logic
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setDebouncedQuery(query.trim());
-        }, 400);
-
-        return () => clearTimeout(timer);
-    }, [query]);
-
-    // 🚀 TanStack React Query for Caching & Fetching
-    const { data: results = { shops: [], products: [] }, isFetching, isError, refetch } = useQuery({
-        queryKey: ['search', debouncedQuery],
-        queryFn: async ({ signal }) => {
-            const res = await fetch(`/api/search?q=${encodeURIComponent(debouncedQuery)}`, { credentials: 'include', signal });
-            if (!res.ok) throw new Error("Search failed");
-            return res.json();
-        },
-        enabled: debouncedQuery.length > 0, // Sirf tab call hoga jab query mein kuch hoga
-        staleTime: 1000 * 60 * 5, // 5 minutes tak result cache rahega (Instant loading!)
-    });
-
-    const hasSearched = debouncedQuery.length > 0;
-    const isLoading = isFetching;
-
-    const handleAddToCart = (e, product) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        if (product.shopIsOpen === false || product.inStock === false) {
-            toast.warning("This shop is currently closed.");
-            return;
-        }
-
-        const res = addToCart(product, product.shopId?._id || product.shopId);
-        if (res && res.success === false && res.error === 'DIFFERENT_SHOP_ERROR') {
-            setReplacePrompt(product);
-            return;
-        }
-
-        // Vibrate on supported devices
-        if (navigator.vibrate) navigator.vibrate(50);
-    };
-
+function Pager({ value, onPage, label, busy }) {
+    if (!value?.total || value.pages <= 1) return null;
     return (
-        <div className="min-h-screen bg-slate-50/50 flex flex-col font-sans pb-24 text-slate-800">
-
-            {/* ── YELLOW THEME HEADER ── */}
-            <div className="sticky top-0 z-50 bg-amber-400 pt-10 px-4 pb-4 shadow-md overflow-hidden rounded-b-[20px]">
-                {/* Decorative Delivery Element */}
-                <div className="absolute right-[-10px] top-2 text-[90px] opacity-[0.15] rotate-12 pointer-events-none drop-shadow-sm">
-                    🛵
-                </div>
-
-                <div className="flex items-center gap-3 relative z-10">
-                    <button
-                        onClick={() => navigate(-1)}
-                        className="w-11 h-11 bg-white/50 border border-white/60 text-slate-800 rounded-full active:scale-95 transition-transform flex items-center justify-center shrink-0 shadow-sm"
-                    >
-                        <div className="w-5 h-5"><IcoBack /></div>
-                    </button>
-                    <div className="relative flex-1 flex items-center">
-                        <span className="absolute left-3.5 text-amber-500 w-[18px] h-[18px] pointer-events-none">
-                            <IcoSearch />
-                        </span>
-                        <input
-                            ref={inputRef}
-                            type="search"
-                            name="q"
-                            id="search-input"
-                            autoComplete="off"
-                            autoCorrect="off"
-                            spellCheck="false"
-                            className="w-full py-3.5 pl-10 pr-10 bg-white border-0 shadow-[0_2px_15px_rgba(0,0,0,0.06)] rounded-[14px] text-[13px] font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none active:scale-[0.99] transition-transform"
-                            placeholder="Search for items, stores or categories..."
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                        />
-                        {query && (
-                            <button
-                                className="absolute right-3 w-5 h-5 bg-slate-100 text-slate-500 rounded-full text-[9px] font-black flex items-center justify-center active:scale-90"
-                                onClick={() => setQuery('')}
-                            >
-                                ✕
-                            </button>
-                        )}
-                    </div>
-                </div>
+        <div className="shopping-pager">
+            <span>
+                {value.page} / {value.pages}
+            </span>
+            <div>
+                <button
+                    className="shopping-icon"
+                    aria-label={'Previous ' + label}
+                    title="Previous page"
+                    disabled={busy || value.page <= 1}
+                    onClick={() => onPage(value.page - 1)}
+                >
+                    <ChevronLeft size={18} />
+                </button>
+                <button
+                    className="shopping-icon"
+                    aria-label={'Next ' + label}
+                    title="Next page"
+                    disabled={busy || value.page >= value.pages}
+                    onClick={() => onPage(value.page + 1)}
+                >
+                    <ChevronRight size={18} />
+                </button>
             </div>
-
-            {/* ── Results Area ── */}
-            <div className="p-4 flex-1">
-
-                {isLoading && <SearchSkeleton />}
-                {isError && <div role="alert" className="p-4 text-center text-sm text-rose-600">Search is unavailable. <button className="font-bold underline" onClick={() => refetch()}>Try again</button></div>}
-
-                {/* ── Minimal Empty State ── */}
-                {!isLoading && !isError && hasSearched && (!results?.shops || results.shops.length === 0) && (!results?.products || results.products.length === 0) && (
-                    <div className="text-center py-16 bg-white rounded-[20px] border border-slate-100 shadow-[0_2px_10px_rgba(0,0,0,0.03)] max-w-md mx-auto mt-2">
-                        <div className="text-5xl mb-3 opacity-80">
-                            🔍
-                        </div>
-                        <h3 className="text-[16px] font-black text-slate-900 mb-1 tracking-tight">No results found</h3>
-                        <p className="text-[12px] font-medium text-slate-500 px-8 leading-relaxed">We couldn't find anything matching "{debouncedQuery}". Try checking for typos or using more general terms.</p>
-                    </div>
-                )}
-
-                {/* ── STORES RESULTS ── */}
-                {!isLoading && results?.shops?.length > 0 && (
-                    <div className="mb-6">
-                        <div className="flex items-center gap-2 mb-3 px-1">
-                            <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider">Stores Near You</h2>
-                            <span className="bg-slate-200 text-slate-700 text-[10px] font-black px-2 py-0.5 rounded-md">{results.shops.length}</span>
-                        </div>
-                        <div className="flex flex-col gap-3">
-                            {results.shops.map(shop => (
-                                <Link to={`/shop/${shop._id}`} key={`shop-${shop._id}`} className={`flex bg-white rounded-[14px] border border-slate-100 shadow-[0_2px_10px_rgba(0,0,0,0.03)] overflow-hidden active:bg-slate-50 transition-colors ${!shop.isOpen ? 'opacity-60 grayscale-[0.3]' : ''}`}>
-                                    <div className="w-[80px] h-[80px] bg-slate-50 relative shrink-0 flex items-center justify-center border-r border-slate-100/50 p-1">
-                                        {shop.image ? (
-                                            <img src={optimizeImage(shop.image, 200)} alt={shop.name} className="w-full h-full object-cover rounded-[10px]" />
-                                        ) : (
-                                            <span className="text-3xl">🏪</span>
-                                        )}
-                                        {!shop.isOpen && (
-                                            <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] flex items-center justify-center rounded-[10px]">
-                                                <span className="bg-slate-800 text-white text-[8px] font-black px-1.5 py-0.5 rounded shadow-sm">CLOSED</span>
-                                            </div>
-                                        )}
-                                    </div>
-                                    <div className="p-3 flex flex-col justify-center min-w-0 flex-1">
-                                        <h4 className="text-[14px] font-black text-slate-900 truncate tracking-tight mb-0.5">{shop.name}</h4>
-                                        <p className="text-[11px] font-semibold text-slate-400 truncate mb-1">{shop.address}</p>
-                                        <div className="flex items-center gap-2 mt-auto">
-                                            <span className="bg-emerald-50 text-emerald-700 text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5"><IcoTime /> 15 MINS</span>
-                                        </div>
-                                    </div>
-                                </Link>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                {/* ── PRODUCTS RESULTS ── */}
-                {!isLoading && results?.products?.length > 0 && (
-                    <div className="mb-6">
-                        <div className="flex items-center gap-2 mb-3 px-1">
-                            <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider">Products</h2>
-                            <span className="bg-slate-200 text-slate-700 text-[10px] font-black px-2 py-0.5 rounded-md">{results.products.length}</span>
-                        </div>
-                        <div className="grid grid-cols-3 gap-3">
-                            {results.products.map(product => (
-                                <div key={`prod-${product._id}`}>
-                                    <ProductCard 
-                                        product={product}
-                                        onClick={() => navigate(`/shop/${product.shopId?._id || product.shopId}/product/${product._id}`)}
-                                        onAddClick={(e) => {
-                                            e.stopPropagation();
-                                            handleAddToCart(e, product);
-                                        }}
-                                        quantity={cartItems.find(item => item.productId === product._id)?.quantity || 0}
-                                        onIncrement={() => updateQuantity(product._id, (cartItems.find(item => item.productId === product._id)?.quantity || 0) + 1)}
-                                        onDecrement={() => updateQuantity(product._id, (cartItems.find(item => item.productId === product._id)?.quantity || 0) - 1)}
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                {/* ── Rich Initial View (Blinkit Style) ── */}
-                {!hasSearched && !isLoading && (
-                    <div className="pt-2 pb-10 animate-in fade-in duration-200">
-                        {/* Trending Searches */}
-                        <div className="mb-8">
-                            <h3 className="text-[14px] font-black text-slate-800 mb-3 px-1">Trending Searches</h3>
-                            <div className="flex flex-wrap gap-2">
-                                {['Milk & Bread', 'Fresh Vegetables', 'Maggi', 'Cold Drinks', 'Chicken', 'Eggs', 'Snacks'].map((tag, i) => (
-                                    <span
-                                        key={tag}
-                                        onClick={() => setQuery(tag)}
-                                        className="bg-white border border-slate-200/70 px-4 py-2 rounded-[12px] text-[13px] font-bold text-slate-700 shadow-[0_2px_10px_rgba(0,0,0,0.03)] active:bg-amber-100 active:text-amber-900 active:border-amber-200 transition-colors cursor-pointer"
-                                    >
-                                        {i === 0 ? '🔥 ' : ''}{tag}
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Explore Categories - Emoji Grid */}
-                        <div className="mb-6">
-                            <h3 className="text-[14px] font-black text-slate-800 mb-3 px-1">Explore Categories</h3>
-                            <div className="grid grid-cols-3 gap-3">
-                                {[
-                                    { name: 'Vegetables', emoji: '🥦' },
-                                    { name: 'Fruits', emoji: '🍎' },
-                                    { name: 'Meat & Fish', emoji: '🍗' },
-                                    { name: 'Dairy', emoji: '🥛' },
-                                    { name: 'Sweets', emoji: '🍫' },
-                                    { name: 'Cleaning', emoji: '🧼' },
-                                ].map((cat) => (
-                                    <div
-                                        key={cat.name}
-                                        onClick={() => setQuery(cat.name)}
-                                        className="flex flex-col items-center justify-center bg-white border border-slate-100 rounded-2xl p-4 shadow-[0_2px_10px_rgba(0,0,0,0.02)] active:scale-95 transition-transform cursor-pointer"
-                                    >
-                                        <span className="text-3xl mb-2 drop-shadow-sm">{cat.emoji}</span>
-                                        <span className="text-[11px] font-bold text-slate-700 text-center leading-tight">{cat.name}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Type to find placeholder */}
-                        <div className="flex flex-col items-center justify-center pt-10 opacity-40 pointer-events-none">
-                            <span className="text-4xl mb-2">🛒</span>
-                            <span className="text-[12px] font-bold text-slate-500 text-center">
-                                Type to find products & stores
-                            </span>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* ════════ REPLACE CART MODAL ════════ */}
-            {replacePrompt && (
-                <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 animate-in fade-in duration-200">
-                    <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300">
-                        <div className="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <span className="text-3xl">🛒</span>
-                        </div>
-                        <h3 className="text-xl font-black text-center text-gray-900 mb-2">Replace cart item?</h3>
-                        <p className="text-sm text-center text-gray-500 font-medium mb-6 leading-relaxed">
-                            Your cart contains dishes from another shop. Do you want to discard the selection and add dishes from <span className="text-amber-600 font-bold">{replacePrompt?.shopName || 'this shop'}</span>?
-                        </p>
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => setReplacePrompt(null)}
-                                className="flex-1 py-3.5 rounded-xl font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors"
-                            >
-                                No, thanks
-                            </button>
-                            <button
-                                onClick={() => {
-                                    overrideAndReplaceCart(replacePrompt, replacePrompt.shopId);
-                                    setReplacePrompt(null);
-                                    if (navigator.vibrate) navigator.vibrate(50);
-                                }}
-                                className="flex-1 py-3.5 rounded-xl font-bold text-white bg-amber-500 hover:bg-amber-600 shadow-md hover:shadow-lg transition-all"
-                            >
-                                Replace
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
-};
-
-export default Search;
+}
+export default function Search() {
+    const [params, setParams] = useSearchParams();
+    const committed = (params.get('q') || '').slice(0, 100),
+        page = searchPage(params.get('page')),
+        shopPage = searchPage(params.get('shopPage'));
+    const view = ['products', 'shops'].includes(params.get('view'))
+            ? params.get('view')
+            : 'all',
+        available = params.get('available') === 'true';
+    const [edit, setEdit] = useState({ committed, text: committed }),
+        [replacePrompt, setReplacePrompt] = useState(null);
+    if (edit.committed !== committed) setEdit({ committed, text: committed });
+    const draft = edit.committed === committed ? edit.text : committed;
+    const setDraft = (text) => setEdit({ committed, text });
+    const input = useRef(null),
+        {
+            cartItems,
+            cartShopId,
+            addToCart,
+            updateQuantity,
+            overrideAndReplaceCart,
+            getTotal,
+        } = useCart();
+    useEffect(() => {
+        if (draft.trim() === committed) return;
+        const timer = setTimeout(
+            () =>
+                setParams(updateParams(params, { q: draft.trim() }), {
+                    replace: true,
+                }),
+            350,
+        );
+        return () => clearTimeout(timer);
+    }, [draft, committed, params, setParams]);
+    const request = new URLSearchParams({
+        q: committed,
+        page,
+        shopPage,
+        available,
+    });
+    const results = useQuery({
+        queryKey: ['search', request.toString()],
+        queryFn: ({ signal }) =>
+            fetchJSON('/api/search?' + request, { signal }),
+        enabled: !!committed,
+        staleTime: 15000,
+        refetchOnWindowFocus: true,
+    });
+    const pending = draft.trim() !== committed || results.isPending,
+        hasQuery = !!draft.trim();
+    const data = results.data,
+        count = cartItems.reduce((n, row) => n + row.quantity, 0);
+    const change = (changes) => setParams(updateParams(params, changes));
+    const goPage = (key, value) => {
+        const next = new URLSearchParams(params);
+        next.set(key, value);
+        setParams(next);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    const add = (product) => {
+        const result = addToCart(product, shopIdOf(product.shopId));
+        if (result.error === 'DIFFERENT_SHOP_ERROR') setReplacePrompt(product);
+    };
+    const clear = () => {
+        setDraft('');
+        change({ q: '' });
+        input.current?.focus();
+    };
+    return (
+        <div className="shopping-search">
+            <header className="shopping-search-header">
+                <Link
+                    className="shopping-icon"
+                    to="/"
+                    aria-label="Back to home"
+                    title="Back to home"
+                >
+                    <ArrowLeft size={20} />
+                </Link>
+                <form
+                    role="search"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        change({ q: draft.trim() });
+                        input.current?.blur();
+                    }}
+                >
+                    <SearchIcon size={19} />
+                    <input
+                        ref={input}
+                        aria-label="Search MUNA"
+                        type="search"
+                        autoComplete="off"
+                        maxLength={100}
+                        value={draft}
+                        onChange={(event) => setDraft(event.target.value)}
+                        placeholder="Search products or stores"
+                    />
+                    {draft && (
+                        <button
+                            type="button"
+                            className="shopping-icon"
+                            onClick={clear}
+                            title="Clear search"
+                            aria-label="Clear search"
+                        >
+                            <X size={17} />
+                        </button>
+                    )}
+                </form>
+            </header>
+            {!hasQuery ? (
+                <div className="shopping-search-initial">
+                    <h1>Search MUNA</h1>
+                    <h2>Quick searches</h2>
+                    <div className="shopping-suggestions">
+                        {[
+                            'Milk',
+                            'Bread',
+                            'Atta',
+                            'Dal',
+                            'Rice',
+                            'Eggs',
+                            'Snacks',
+                            'Cleaning',
+                        ].map((term) => (
+                            <button
+                                key={term}
+                                onClick={() => {
+                                    setDraft(term);
+                                    change({ q: term });
+                                }}
+                            >
+                                {term}
+                                <ChevronRight size={14} />
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            ) : (
+                <>
+                    <div className="shopping-search-filters">
+                        <div
+                            className="shopping-segments"
+                            role="tablist"
+                            aria-label="Search results"
+                        >
+                            {[
+                                ['all', 'All'],
+                                ['products', 'Products'],
+                                ['shops', 'Stores'],
+                            ].map(([key, label]) => (
+                                <button
+                                    role="tab"
+                                    aria-selected={view === key}
+                                    key={key}
+                                    className={view === key ? 'active' : ''}
+                                    onClick={() => change({ view: key })}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        <label className="shopping-checkbox">
+                            <input
+                                type="checkbox"
+                                checked={available}
+                                onChange={(event) =>
+                                    change({ available: event.target.checked })
+                                }
+                            />
+                            Available now
+                        </label>
+                    </div>
+                    {pending ? (
+                        <div className="shopping-result-loading" role="status">
+                            <RefreshCw className="shopping-spin" size={19} />
+                            Searching...
+                        </div>
+                    ) : results.isError ? (
+                        <div className="shopping-state" role="alert">
+                            <p>{results.error.message}</p>
+                            <button
+                                className="shopping-button"
+                                onClick={() => results.refetch()}
+                            >
+                                <RefreshCw size={16} />
+                                Retry search
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            <p
+                                className="shopping-result-count"
+                                aria-live="polite"
+                            >
+                                {data?.pagination?.products?.total ??
+                                    data?.products?.length ??
+                                    0}{' '}
+                                products ·{' '}
+                                {data?.pagination?.shops?.total ??
+                                    data?.shops?.length ??
+                                    0}{' '}
+                                stores
+                                {results.isFetching ? ' · Updating...' : ''}
+                            </p>
+                            {view !== 'products' && (
+                                <section className="shopping-results">
+                                    <h2>Stores</h2>
+                                    {!data?.shops?.length ? (
+                                        <p className="shopping-muted">
+                                            No matching stores
+                                        </p>
+                                    ) : (
+                                        <div className="shopping-stores">
+                                            {data.shops.map((shop) => (
+                                                <Link
+                                                    className="shopping-store"
+                                                    to={'/shop/' + shop._id}
+                                                    key={shop._id}
+                                                >
+                                                    {shop.image ? (
+                                                        <img
+                                                            src={optimizeImage(
+                                                                shop.image,
+                                                                160,
+                                                            )}
+                                                            alt=""
+                                                            loading="lazy"
+                                                        />
+                                                    ) : (
+                                                        <span className="shopping-store-placeholder">
+                                                            <Store size={24} />
+                                                        </span>
+                                                    )}
+                                                    <div>
+                                                        <h3>{shop.name}</h3>
+                                                        <p>{shop.address}</p>
+                                                        <span
+                                                            className={
+                                                                shop.isOpen
+                                                                    ? 'shopping-open'
+                                                                    : 'shopping-muted'
+                                                            }
+                                                        >
+                                                            {shop.isOpen
+                                                                ? 'Open'
+                                                                : 'Closed'}
+                                                        </span>
+                                                    </div>
+                                                    <ChevronRight size={18} />
+                                                </Link>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <Pager
+                                        value={data?.pagination?.shops}
+                                        label="stores"
+                                        busy={results.isFetching}
+                                        onPage={(value) =>
+                                            goPage('shopPage', value)
+                                        }
+                                    />
+                                </section>
+                            )}
+                            {view !== 'shops' && (
+                                <section className="shopping-results">
+                                    <h2>Products</h2>
+                                    {!data?.products?.length ? (
+                                        <p className="shopping-muted">
+                                            No matching products
+                                        </p>
+                                    ) : (
+                                        <div className="shopping-products">
+                                            {data.products.map((product) => {
+                                                const shopId = shopIdOf(
+                                                        product.shopId,
+                                                    ),
+                                                    item =
+                                                        cartShopId === shopId
+                                                            ? cartItems.find(
+                                                                  (row) =>
+                                                                      row.productId ===
+                                                                      product._id,
+                                                              )
+                                                            : null;
+                                                const unavailable =
+                                                    product.shopIsOpen ===
+                                                        false ||
+                                                    product.inStock === false;
+                                                return (
+                                                    <article
+                                                        className="shopping-product"
+                                                        key={product._id}
+                                                    >
+                                                        <Link
+                                                            className="shopping-product-link"
+                                                            to={
+                                                                '/shop/' +
+                                                                shopId +
+                                                                '/product/' +
+                                                                product._id
+                                                            }
+                                                        >
+                                                            {product.image ? (
+                                                                <img
+                                                                    src={optimizeImage(
+                                                                        product.image,
+                                                                        360,
+                                                                    )}
+                                                                    alt={
+                                                                        product.name
+                                                                    }
+                                                                    loading="lazy"
+                                                                    decoding="async"
+                                                                />
+                                                            ) : (
+                                                                <span className="shopping-product-placeholder">
+                                                                    <Package
+                                                                        size={
+                                                                            36
+                                                                        }
+                                                                    />
+                                                                </span>
+                                                            )}
+                                                            <h3>
+                                                                {product.name}
+                                                            </h3>
+                                                            <p>
+                                                                {product.quantity ||
+                                                                    categoryLabel(
+                                                                        product.category,
+                                                                    )}
+                                                            </p>
+                                                        </Link>
+                                                        <Link
+                                                            className="shopping-seller"
+                                                            to={
+                                                                '/shop/' +
+                                                                shopId
+                                                            }
+                                                        >
+                                                            {product.shopName ||
+                                                                'View store'}
+                                                        </Link>
+                                                        <div className="shopping-product-buy">
+                                                            <strong>
+                                                                {money(
+                                                                    product.price,
+                                                                )}
+                                                            </strong>
+                                                            {item ? (
+                                                                <QuantityControl
+                                                                    name={
+                                                                        product.name
+                                                                    }
+                                                                    quantity={
+                                                                        item.quantity
+                                                                    }
+                                                                    unavailable={
+                                                                        unavailable
+                                                                    }
+                                                                    onChange={(
+                                                                        value,
+                                                                    ) =>
+                                                                        updateQuantity(
+                                                                            product._id,
+                                                                            value,
+                                                                        )
+                                                                    }
+                                                                />
+                                                            ) : (
+                                                                <button
+                                                                    className="shopping-add"
+                                                                    disabled={
+                                                                        unavailable
+                                                                    }
+                                                                    aria-label={
+                                                                        'Add ' +
+                                                                        product.name
+                                                                    }
+                                                                    onClick={() =>
+                                                                        add(
+                                                                            product,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <Plus
+                                                                        size={
+                                                                            15
+                                                                        }
+                                                                    />
+                                                                    Add
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                        {unavailable && (
+                                                            <span className="shopping-unavailable">
+                                                                {product.shopIsOpen ===
+                                                                false
+                                                                    ? 'Store closed'
+                                                                    : 'Out of stock'}
+                                                            </span>
+                                                        )}
+                                                    </article>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                    <Pager
+                                        value={data?.pagination?.products}
+                                        label="products"
+                                        busy={results.isFetching}
+                                        onPage={(value) =>
+                                            goPage('page', value)
+                                        }
+                                    />
+                                </section>
+                            )}
+                            {!data?.shops?.length &&
+                                !data?.products?.length && (
+                                    <div className="shopping-state">
+                                        <SearchIcon size={28} />
+                                        <h2>No results found</h2>
+                                        <p>“{committed}”</p>
+                                        <button
+                                            className="shopping-button"
+                                            onClick={clear}
+                                        >
+                                            Clear search
+                                        </button>
+                                    </div>
+                                )}
+                        </>
+                    )}
+                </>
+            )}
+            {!!count && (
+                <Link className="shopping-cart-link" to="/cart">
+                    <ShoppingBag size={18} />
+                    <span>
+                        {count} {count === 1 ? 'item' : 'items'} ·{' '}
+                        {money(getTotal())}
+                    </span>
+                    <strong>View cart</strong>
+                    <ChevronRight size={17} />
+                </Link>
+            )}
+            <Modal
+                isOpen={!!replacePrompt}
+                onClose={() => setReplacePrompt(null)}
+                title="Start a new cart?"
+            >
+                <div className="shopping-dialog">
+                    <p>
+                        Your current cart is from another store. Replace it with{' '}
+                        {replacePrompt?.name} from{' '}
+                        {replacePrompt?.shopName || 'this store'}?
+                    </p>
+                    <div className="shopping-actions">
+                        <button
+                            className="shopping-button"
+                            onClick={() => setReplacePrompt(null)}
+                        >
+                            Keep current cart
+                        </button>
+                        <button
+                            className="shopping-button primary"
+                            onClick={() => {
+                                const result = overrideAndReplaceCart(
+                                    replacePrompt,
+                                    shopIdOf(replacePrompt.shopId),
+                                );
+                                if (result.success) setReplacePrompt(null);
+                            }}
+                        >
+                            Replace cart
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+        </div>
+    );
+}

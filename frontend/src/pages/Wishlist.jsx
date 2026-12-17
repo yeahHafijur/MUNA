@@ -77,7 +77,7 @@ const Wishlist = () => {
 
     return (
         <div className="min-h-screen bg-slate-50/70 font-sans pb-10">
-            <PageHeader title="Wishlist" subtitle="Items you saved for later" variant="white" />
+            <PageHeader title="Wishlist" subtitle="Items you saved for later" variant="white" onBack={() => navigate('/profile')} />
 
             {!user ? (
                 <div className="p-8 text-center">

@@ -1,167 +1,359 @@
+const mongoose = require('mongoose');
+const crypto = require('node:crypto');
 const LiveBazarItem = require('../models/LiveBazarItem');
-const { uploadStream } = require('../utils/cloudinary');
+const User = require('../models/User');
+const { coordinates } = require('../utils/delivery');
+const {
+    fail,
+    validId,
+    pagination,
+    escapeSearch,
+    requestId,
+    sendError,
+    publicItem,
+} = require('../utils/marketplace');
 
-// 1. Post a new item
-const postItem = async (req, res) => {
+const cleanup = async (uploaded) => {
+    if (!uploaded?.public_id) return;
     try {
-        const { title, price, description, longitude, latitude, durationHours } = req.body;
-        
-        if (!title || !price || !longitude || !latitude) {
-            return res.status(400).json({ message: "Missing required fields." });
+        await require('../utils/cloudinary').cloudinary.uploader.destroy(
+            uploaded.public_id,
+        );
+    } catch {
+        console.error('[DailyMarket] Upload cleanup failed');
+    }
+};
+const postItem = async (req, res) => {
+    let uploaded;
+    let clientRequestId;
+    let hash;
+    try {
+        const {
+            title,
+            price,
+            description = '',
+            area = '',
+            longitude,
+            latitude,
+            durationHours = 24,
+        } = req.body || {};
+        const point = coordinates(latitude, longitude);
+        const hours = Number(durationHours),
+            amount = Number(price);
+        if (
+            typeof title !== 'string' ||
+            !title.trim() ||
+            title.length > 200 ||
+            !point
+        )
+            fail(400, 'Enter a title and a valid listing location');
+        if (
+            typeof description !== 'string' ||
+            description.length > 2000 ||
+            typeof area !== 'string' ||
+            area.length > 120
+        )
+            fail(400, 'Check the description and area');
+        if (
+            !['string', 'number'].includes(typeof price) ||
+            !Number.isFinite(amount) ||
+            amount < 0.01 ||
+            amount > 10000000
+        )
+            fail(400, 'Enter a price between Rs 0.01 and Rs 1 crore');
+        if (!Number.isInteger(hours) || hours < 1 || hours > 168)
+            fail(400, 'Listing duration must be 1 to 168 whole hours');
+        if (!req.file) fail(400, 'A listing photo is required');
+        clientRequestId = requestId(
+            req.body.clientRequestId || req.get('Idempotency-Key'),
+        );
+        hash = crypto
+            .createHash('sha256')
+            .update(
+                JSON.stringify({
+                    title: title.trim(),
+                    price: amount,
+                    description: description.trim(),
+                    area: area.trim(),
+                    ...point,
+                    hours,
+                }),
+            )
+            .update(req.file.buffer)
+            .digest('hex');
+        if (clientRequestId) {
+            const existing = await LiveBazarItem.findOne({
+                userId: req.user._id,
+                clientRequestId,
+            }).select('+requestHash');
+            if (existing) {
+                if (existing.requestHash !== hash)
+                    fail(
+                        409,
+                        'This retry identifier was used for a different listing',
+                    );
+                return res.json({
+                    message: 'Listing already posted',
+                    item: publicItem(existing),
+                });
+            }
         }
-
-        let imageUrl = '';
-        if (req.file) {
-            const result = await uploadStream(req.file.buffer, 'muna/live_bazar');
-            imageUrl = result.secure_url;
-        } else {
-            return res.status(400).json({ message: "Image is required for Live Bazar." });
-        }
-
-        const hours = parseInt(durationHours) || 24;
-        if (hours < 1 || hours > 168) {
-            return res.status(400).json({ message: "durationHours must be between 1 and 168" });
-        }
-        const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000);
-
-        const numericPrice = Number(price);
-        if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
-            return res.status(400).json({ message: "Price must be a positive number" });
-        }
-
-        const newItem = await LiveBazarItem.create({
-            userId: req.user._id,
-            title: String(title).slice(0, 200),
-            price: numericPrice,
-            description: description ? String(description).slice(0, 2000) : '',
-            image: imageUrl,
-            location: {
-                type: 'Point',
-                coordinates: [Number(longitude), Number(latitude)]
-            },
-            expiresAt
+        uploaded = await require('../utils/cloudinary').uploadStream(
+            req.file.buffer,
+            'muna/live_bazar',
+        );
+        const item = await mongoose.connection.transaction(async (session) => {
+            const owner = await User.findByIdAndUpdate(
+                req.user._id,
+                { $inc: { __v: 1 } },
+                { session },
+            );
+            if (!owner) fail(401, 'Please sign in again');
+            if (
+                (await LiveBazarItem.countDocuments({
+                    userId: owner._id,
+                    status: 'active',
+                    expiresAt: { $gt: new Date() },
+                }).session(session)) >= 100
+            )
+                fail(400, 'Manage your existing listings before posting more');
+            const [created] = await LiveBazarItem.create(
+                [
+                    {
+                        userId: owner._id,
+                        title: title.trim(),
+                        price: Math.round(amount * 100) / 100,
+                        description: description.trim(),
+                        area: area.trim(),
+                        image: uploaded.secure_url,
+                        imagePublicId: uploaded.public_id,
+                        location: {
+                            type: 'Point',
+                            coordinates: [point.lng, point.lat],
+                        },
+                        expiresAt: new Date(Date.now() + hours * 3600000),
+                        clientRequestId,
+                        requestHash: hash,
+                    },
+                ],
+                { session },
+            );
+            return created;
         });
-
-        res.status(201).json({ message: "Item posted successfully", item: newItem });
+        return res
+            .status(201)
+            .json({ message: 'Listing posted', item: publicItem(item) });
     } catch (error) {
-        console.error("LiveBazar postItem Error:", error);
-        res.status(500).json({ message: "Server error" });
+        await cleanup(uploaded);
+        if (error.code === 11000 && clientRequestId) {
+            const existing = await LiveBazarItem.findOne({
+                userId: req.user._id,
+                clientRequestId,
+            }).select('+requestHash');
+            if (existing && existing.requestHash === hash)
+                return res.json({
+                    message: 'Listing already posted',
+                    item: publicItem(existing),
+                });
+            if (existing)
+                return res
+                    .status(409)
+                    .json({
+                        message:
+                            'This retry identifier was used for a different listing',
+                    });
+        }
+        return sendError(res, error);
     }
 };
 
-// 2. Get nearby active items (with optional maxDistance in km, default 1000km)
 const getNearbyItems = async (req, res) => {
     try {
-        const { lng, lat, maxDistance = 1000 } = req.query;
-
-        if (!lng || !lat) {
-            return res.status(400).json({ message: "Longitude and Latitude are required." });
-        }
-
-        // Convert maxDistance from km to meters
-        const distanceInMeters = Number(maxDistance) * 1000;
-
-        const items = await LiveBazarItem.find({
-            status: 'active',
-            expiresAt: { $gt: new Date() },
-            location: {
-                $nearSphere: {
-                    $geometry: {
+        res.set('Cache-Control', 'no-store');
+        const point = coordinates(req.query.lat, req.query.lng);
+        const radius = Number(req.query.maxDistance ?? 10);
+        const search = req.query.search || '';
+        if (!point || !Number.isFinite(radius) || radius < 1 || radius > 100)
+            fail(
+                400,
+                'Choose a valid location and radius between 1 and 100 km',
+            );
+        if (typeof search !== 'string' || search.length > 100)
+            fail(400, 'Search is limited to 100 characters');
+        const filter = { status: 'active', expiresAt: { $gt: new Date() } };
+        if (search)
+            filter.title = { $regex: escapeSearch(search), $options: 'i' };
+        const { page, limit } = pagination(req.query);
+        const paginated = req.query.paginated === 'true';
+        const pipeline = [
+            {
+                $geoNear: {
+                    near: {
                         type: 'Point',
-                        coordinates: [Number(lng), Number(lat)]
+                        coordinates: [point.lng, point.lat],
                     },
-                    $maxDistance: distanceInMeters
-                }
-            }
-        }).populate('userId', 'name phone profilePicture').sort({ createdAt: -1 }).limit(200);
-
-        res.status(200).json(items);
+                    distanceField: 'distanceMeters',
+                    spherical: true,
+                    maxDistance: radius * 1000,
+                    query: filter,
+                },
+            },
+            {
+                $lookup: {
+                    from: 'users',
+                    localField: 'userId',
+                    foreignField: '_id',
+                    as: 'seller',
+                    pipeline: [{ $project: { name: 1, profilePic: 1 } }],
+                },
+            },
+            { $unwind: '$seller' },
+            { $set: { userId: '$seller' } },
+            {
+                $unset: [
+                    'seller',
+                    'imagePublicId',
+                    'clientRequestId',
+                    'requestHash',
+                ],
+            },
+            { $sort: { distanceMeters: 1, createdAt: -1, _id: -1 } },
+        ];
+        if (!paginated)
+            return res.json(
+                (
+                    await LiveBazarItem.aggregate([
+                        ...pipeline,
+                        { $limit: 200 },
+                    ])
+                ).map(publicItem),
+            );
+        const [result] = await LiveBazarItem.aggregate([
+            ...pipeline,
+            {
+                $facet: {
+                    rows: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+                    count: [{ $count: 'total' }],
+                },
+            },
+        ]);
+        const total = result.count[0]?.total || 0;
+        return res.json({
+            items: result.rows.map(publicItem),
+            pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+        });
     } catch (error) {
-        console.error("LiveBazar getNearbyItems Error:", error);
-        res.status(500).json({ message: "Server error" });
+        return sendError(res, error);
     }
 };
 
-// 3. Get my items
 const getMyItems = async (req, res) => {
     try {
-        const items = await LiveBazarItem.find({ userId: req.user._id })
-            .sort({ createdAt: -1 });
-        res.status(200).json(items);
+        const filter = { userId: req.user._id };
+        if (req.query.status === 'expired')
+            filter.expiresAt = { $lte: new Date() };
+        else if (req.query.status && req.query.status !== 'all') {
+            if (!['active', 'soldout'].includes(req.query.status))
+                fail(400, 'Invalid listing status');
+            filter.status = req.query.status;
+            filter.expiresAt = { $gt: new Date() };
+        }
+        const { page, limit } = pagination(req.query);
+        const paginated = req.query.paginated === 'true';
+        const [items, total] = await Promise.all([
+            LiveBazarItem.find(filter)
+                .sort({ createdAt: -1, _id: -1 })
+                .skip(paginated ? (page - 1) * limit : 0)
+                .limit(paginated ? limit : 200)
+                .lean(),
+            paginated ? LiveBazarItem.countDocuments(filter) : 0,
+        ]);
+        return res.json(
+            paginated
+                ? {
+                      items,
+                      pagination: {
+                          page,
+                          limit,
+                          total,
+                          pages: Math.ceil(total / limit),
+                      },
+                  }
+                : items,
+        );
     } catch (error) {
-        console.error("LiveBazar getMyItems Error:", error);
-        res.status(500).json({ message: "Server error" });
+        return sendError(res, error);
     }
 };
-
-// 4. Update status (mark as sold out)
 const updateStatus = async (req, res) => {
     try {
-        const item = await LiveBazarItem.findById(req.params.id);
-        if (!item) {
-            return res.status(404).json({ message: "Item not found" });
-        }
-
-        if (item.userId.toString() !== req.user._id.toString()) {
-            return res.status(403).json({ message: "Not authorized to update this item." });
-        }
-
-        const validStatuses = ['active', 'soldout'];
-        const newStatus = req.body.status || 'soldout';
-        if (!validStatuses.includes(newStatus)) {
-            return res.status(400).json({ message: "Invalid status value" });
-        }
-
-        item.status = newStatus;
-        await item.save();
-
-        res.status(200).json({ message: `Item marked as ${item.status}`, item });
+        if (
+            !validId(req.params.id) ||
+            !['active', 'soldout'].includes(req.body.status)
+        )
+            fail(400, 'Invalid listing or status');
+        const item = await LiveBazarItem.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                userId: req.user._id,
+                expiresAt: { $gt: new Date() },
+            },
+            { $set: { status: req.body.status } },
+            { returnDocument: 'after' },
+        );
+        if (!item)
+            fail(
+                404,
+                'Listing is unavailable, expired or not owned by this account',
+            );
+        return res.json({
+            message:
+                req.body.status === 'soldout'
+                    ? 'Marked as sold'
+                    : 'Listing reactivated',
+            item: publicItem(item),
+        });
     } catch (error) {
-        console.error("LiveBazar updateStatus Error:", error);
-        res.status(500).json({ message: "Server error" });
+        return sendError(res, error);
     }
 };
-
-// 5. Delete an item
 const deleteItem = async (req, res) => {
     try {
-        const item = await LiveBazarItem.findById(req.params.id);
-        if (!item) {
-            return res.status(404).json({ message: "Item not found" });
-        }
-
-        if (item.userId.toString() !== req.user._id.toString()) {
-            return res.status(403).json({ message: "Not authorized to delete this item." });
-        }
-
-        await item.deleteOne();
-        res.status(200).json({ message: "Item deleted successfully" });
+        if (!validId(req.params.id)) fail(400, 'Invalid listing ID');
+        const item = await LiveBazarItem.findOneAndDelete({
+            _id: req.params.id,
+            userId: req.user._id,
+        }).select('+imagePublicId');
+        if (!item) fail(404, 'Listing not found in your account');
+        await cleanup({ public_id: item.imagePublicId });
+        return res.json({ message: 'Listing deleted' });
     } catch (error) {
-        console.error("LiveBazar deleteItem Error:", error);
-        res.status(500).json({ message: "Server error" });
+        return sendError(res, error);
     }
 };
-
-// 5. Get Single Item By ID
 const getItemById = async (req, res) => {
     try {
-        const item = await LiveBazarItem.findOne({ _id: req.params.id, expiresAt: { $gt: new Date() } })
-            .populate('userId', 'name profilePicture');
-            
-        if (!item) return res.status(404).json({ message: "Item not found" });
-        
-        res.status(200).json(item);
+        res.set('Cache-Control', 'no-store');
+        if (!validId(req.params.id)) fail(400, 'Invalid listing ID');
+        const item = await LiveBazarItem.findOne({
+            _id: req.params.id,
+            status: 'active',
+            expiresAt: { $gt: new Date() },
+        })
+            .populate('userId', 'name profilePic')
+            .lean();
+        if (!item?.userId)
+            fail(404, 'This listing is sold, expired or unavailable');
+        return res.json(publicItem(item));
     } catch (error) {
-        console.error("LiveBazar getItemById Error:", error);
-        res.status(500).json({ message: "Server error" });
+        return sendError(res, error);
     }
 };
-
 module.exports = {
     postItem,
     getNearbyItems,
     getMyItems,
     updateStatus,
     deleteItem,
-    getItemById
+    getItemById,
 };

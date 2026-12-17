@@ -1,178 +1,262 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
+import React, { useRef, useState } from 'react';
+import {
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    ScrollView,
+    Text,
+    TextInput,
+    View,
+} from 'react-native';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { ArrowLeft, Camera, X } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import api from '@/api/api';
+import { marketError, marketRetryId } from '@/api/marketplace';
+import {
+    useNativeMarketLocation,
+    useMarketAccountGuard,
+} from '@/hooks/useMarketLifecycle';
+import { useAuth } from '@/context/AuthContext';
+import { MarketScreen } from '@/components/market/MarketUI';
+import Button from '@/components/ui/Button';
 
-export default function PostAdScreen() {
-    const router = useRouter();
-    
-    const [title, setTitle] = useState('');
-    const [price, setPrice] = useState('');
-    const [description, setDescription] = useState('');
-    const [address, setAddress] = useState('');
-    const [images, setImages] = useState<string[]>([]);
-    const [loading, setLoading] = useState(false);
-
-    const pickImage = async () => {
-        const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [4, 3],
-            quality: 0.5, // compress
-        });
-
-        if (!result.canceled && result.assets[0].uri) {
-            setImages([...images, result.assets[0].uri]);
+export default function PostMarketItem() {
+    const { user } = useAuth(),
+        isCurrentAccount = useMarketAccountGuard();
+    const router = useRouter(),
+        client = useQueryClient(),
+        gps = useNativeMarketLocation();
+    const [title, setTitle] = useState(''),
+        [price, setPrice] = useState(''),
+        [description, setDescription] = useState(''),
+        [area, setArea] = useState('');
+    const [hours, setHours] = useState(24),
+        [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null),
+        [busy, setBusy] = useState(false),
+        [error, setError] = useState('');
+    const lock = useRef(false),
+        retry = useRef({ signature: '', id: '' });
+    const pick = async () => {
+        try {
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images'],
+                allowsEditing: true,
+                aspect: [4, 3],
+                quality: 0.8,
+            });
+            if (result.canceled) return;
+            const asset = result.assets[0];
+            if (
+                (asset.fileSize || 0) > 5 * 1024 * 1024 ||
+                (asset.mimeType &&
+                    !['image/jpeg', 'image/png', 'image/webp'].includes(
+                        asset.mimeType,
+                    ))
+            )
+                throw new Error('Choose a JPG, PNG or WebP image up to 5 MB');
+            setPhoto(asset);
+            setError('');
+        } catch (error) {
+            setError(marketError(error));
         }
     };
-
-    const removeImage = (index: number) => {
-        setImages(images.filter((_, i) => i !== index));
-    };
-
-    const handlePostAd = async () => {
-        if (!title.trim() || !price.trim() || !description.trim()) {
-            Alert.alert('Missing Fields', 'Please fill in all required fields (Title, Price, Description).');
+    const submit = async () => {
+        if (lock.current) return;
+        if (
+            !photo ||
+            !gps.location ||
+            !title.trim() ||
+            !Number.isFinite(Number(price)) ||
+            Number(price) < 0.01 ||
+            Number(price) > 10000000
+        ) {
+            setError('Add a title, valid price, photo and location');
             return;
         }
-
-        setLoading(true);
+        lock.current = true;
+        setBusy(true);
+        setError('');
         try {
-            // For multipart/form-data upload
-            const formData = new FormData();
-            formData.append('title', title);
-            formData.append('price', price);
-            formData.append('description', description);
-            if (address) formData.append('address', address);
-            
-            // Append images
-            images.forEach((uri, index) => {
-                const filename = uri.split('/').pop();
-                const match = /\.(\w+)$/.exec(filename || '');
-                const type = match ? `image/${match[1]}` : `image`;
-                formData.append('images', { uri, name: filename, type } as any);
+            const fields = {
+                title: title.trim(),
+                price: String(Number(price)),
+                description: description.trim(),
+                area: area.trim(),
+                latitude: String(gps.location.lat),
+                longitude: String(gps.location.lng),
+                durationHours: String(hours),
+            };
+            const signature = JSON.stringify({ ...fields, photo: photo.uri });
+            if (retry.current.signature !== signature)
+                retry.current = { signature, id: marketRetryId() };
+            const form = new FormData();
+            Object.entries(fields).forEach(([key, value]) =>
+                form.append(key, value),
+            );
+            form.append('clientRequestId', retry.current.id);
+            if (Platform.OS === 'web')
+                form.append(
+                    'image',
+                    await (await fetch(photo.uri)).blob(),
+                    photo.fileName || 'listing.jpg',
+                );
+            else
+                form.append('image', {
+                    uri: photo.uri,
+                    name: photo.fileName || 'listing.jpg',
+                    type: photo.mimeType || 'image/jpeg',
+                } as unknown as Blob);
+            await api.post('/api/live-bazar', form, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+                timeout: 45000,
             });
-
-            await api.post('/api/market', formData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
+            if (!isCurrentAccount(user?._id)) return;
+            await client.invalidateQueries({ queryKey: ['market-items'] });
+            router.replace({
+                pathname: '/daily-market',
+                params: { view: 'mine' },
             });
-
-            Alert.alert('Success', 'Your ad has been posted successfully!', [
-                { text: 'OK', onPress: () => router.replace('/daily-market' as any) }
-            ]);
-        } catch (error: any) {
-            Alert.alert('Error', error.response?.data?.message || 'Failed to post ad');
+        } catch (error) {
+            setError(marketError(error));
         } finally {
-            setLoading(false);
+            lock.current = false;
+            setBusy(false);
         }
     };
-
+    const input =
+        'bg-white border border-slate-200 rounded-lg px-3 py-3 text-base text-slate-900';
     return (
-        <View className="flex-1 bg-slate-50">
-            {/* Header */}
-            <View className="bg-white border-b border-slate-100 pt-12 px-4 pb-4 shadow-sm flex-row items-center justify-between">
-                <View className="flex-row items-center gap-3">
-                    <TouchableOpacity onPress={() => router.back()} className="p-1">
-                        <ArrowLeft size={24} color="#0f172a" />
-                    </TouchableOpacity>
-                    <Text className="text-[18px] font-black text-slate-900">Post an Ad</Text>
-                </View>
-                <TouchableOpacity onPress={handlePostAd} disabled={loading} className="px-2 py-1">
-                    {loading ? (
-                        <ActivityIndicator size="small" color="#d97706" />
-                    ) : (
-                        <Text className="text-[15px] font-black text-amber-600">Post</Text>
-                    )}
-                </TouchableOpacity>
-            </View>
-
-            <ScrollView className="flex-1 px-4 pt-6" showsVerticalScrollIndicator={false}>
-                <View className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 mb-6">
-                    <Text className="text-[15px] font-black text-slate-900 mb-5">Ad Details</Text>
-                    
-                    <View className="gap-4">
-                        <View>
-                            <Text className="text-[12px] font-bold text-slate-500 mb-1.5 ml-1">Title *</Text>
-                            <TextInput 
-                                className="bg-slate-50 border border-slate-200 rounded-xl px-4 h-12 text-[15px] font-medium text-slate-900"
-                                placeholder="What are you selling?"
-                                value={title}
-                                onChangeText={setTitle}
+        <MarketScreen title="Sell an item" back="/daily-market">
+            <KeyboardAvoidingView
+                className="flex-1"
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            >
+                <ScrollView
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={{
+                        padding: 20,
+                        paddingBottom: 40,
+                        gap: 16,
+                    }}
+                >
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Choose listing photo"
+                        disabled={busy}
+                        onPress={() => void pick()}
+                        className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+                    >
+                        {photo ? (
+                            <Image
+                                source={{ uri: photo.uri }}
+                                style={{ width: '100%', aspectRatio: 4 / 3 }}
+                                contentFit="cover"
                             />
-                        </View>
-                        
-                        <View>
-                            <Text className="text-[12px] font-bold text-slate-500 mb-1.5 ml-1">Price (₹) *</Text>
-                            <TextInput 
-                                className="bg-slate-50 border border-slate-200 rounded-xl px-4 h-12 text-[15px] font-medium text-slate-900"
-                                placeholder="e.g. 1500"
-                                keyboardType="numeric"
-                                value={price}
-                                onChangeText={setPrice}
-                            />
-                        </View>
-
-                        <View>
-                            <Text className="text-[12px] font-bold text-slate-500 mb-1.5 ml-1">Description *</Text>
-                            <TextInput 
-                                className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[15px] font-medium text-slate-900"
-                                placeholder="Describe your item, condition, reason for selling..."
-                                multiline
-                                numberOfLines={4}
-                                style={{ height: 100, textAlignVertical: 'top' }}
-                                value={description}
-                                onChangeText={setDescription}
-                            />
-                        </View>
-
-                        <View>
-                            <Text className="text-[12px] font-bold text-slate-500 mb-1.5 ml-1">Location (Optional)</Text>
-                            <TextInput 
-                                className="bg-slate-50 border border-slate-200 rounded-xl px-4 h-12 text-[15px] font-medium text-slate-900"
-                                placeholder="e.g. Near XYZ hospital"
-                                value={address}
-                                onChangeText={setAddress}
-                            />
-                        </View>
-                    </View>
-                </View>
-
-                <View className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 mb-8">
-                    <Text className="text-[15px] font-black text-slate-900 mb-4">Photos</Text>
-                    
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-                        {images.map((uri, index) => (
-                            <View key={index} className="w-24 h-24 rounded-xl overflow-hidden mr-3 relative">
-                                <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={200} cachePolicy="memory-disk" />
-                                <TouchableOpacity 
-                                    onPress={() => removeImage(index)}
-                                    className="absolute top-1 right-1 bg-white/80 rounded-full w-6 h-6 items-center justify-center"
-                                >
-                                    <X size={14} color="#ef4444" />
-                                </TouchableOpacity>
-                            </View>
-                        ))}
-                        
-                        {images.length < 4 && (
-                            <TouchableOpacity 
-                                onPress={pickImage}
-                                className="w-24 h-24 bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl items-center justify-center mr-3"
-                            >
-                                <Camera size={24} color="#94a3b8" className="mb-1" />
-                                <Text className="text-[10px] font-bold text-slate-400">Add Photo</Text>
-                            </TouchableOpacity>
+                        ) : (
+                            <Text className="text-center text-slate-600 py-16">
+                                Add photo
+                            </Text>
                         )}
-                    </ScrollView>
-                    <Text className="text-[10px] font-medium text-slate-400 mt-3 ml-1">
-                        Upload up to 4 photos. First photo will be the cover.
+                    </Pressable>
+                    <TextInput
+                        accessibilityLabel="Listing title"
+                        placeholder="Item title"
+                        value={title}
+                        onChangeText={setTitle}
+                        maxLength={200}
+                        editable={!busy}
+                        className={input}
+                    />
+                    <TextInput
+                        accessibilityLabel="Price in rupees"
+                        placeholder="Price (Rs)"
+                        value={price}
+                        onChangeText={setPrice}
+                        keyboardType="decimal-pad"
+                        maxLength={12}
+                        editable={!busy}
+                        className={input}
+                    />
+                    <TextInput
+                        accessibilityLabel="Description"
+                        placeholder="Description"
+                        value={description}
+                        onChangeText={setDescription}
+                        maxLength={2000}
+                        multiline
+                        textAlignVertical="top"
+                        editable={!busy}
+                        className={input}
+                        style={{ minHeight: 100 }}
+                    />
+                    <TextInput
+                        accessibilityLabel="Area"
+                        placeholder="Area / locality"
+                        value={area}
+                        onChangeText={setArea}
+                        maxLength={120}
+                        editable={!busy}
+                        className={input}
+                    />
+                    <Text className="text-sm font-bold text-slate-700">
+                        Listing duration
                     </Text>
-                </View>
-                
-                <View className="h-10" />
-            </ScrollView>
-        </View>
+                    <View className="flex-row gap-2">
+                        {[6, 24, 72, 168].map((value) => (
+                            <Pressable
+                                accessibilityRole="radio"
+                                accessibilityState={{
+                                    selected: hours === value,
+                                }}
+                                key={value}
+                                disabled={busy}
+                                onPress={() => setHours(value)}
+                                className={
+                                    hours === value
+                                        ? 'flex-1 items-center py-3 rounded-lg bg-amber-300'
+                                        : 'flex-1 items-center py-3 rounded-lg bg-slate-200'
+                                }
+                            >
+                                <Text className="text-sm font-bold text-slate-800">
+                                    {value < 24
+                                        ? `${value}h`
+                                        : `${value / 24}d`}
+                                </Text>
+                            </Pressable>
+                        ))}
+                    </View>
+                    <Button
+                        variant="secondary"
+                        isLoading={gps.loading}
+                        disabled={busy}
+                        onPress={() => void gps.locate()}
+                    >
+                        {gps.location ? 'Refresh location' : 'Use my location'}
+                    </Button>
+                    {gps.location && (
+                        <Text className="text-xs text-slate-500">
+                            Location selected
+                        </Text>
+                    )}
+                    {gps.error || error ? (
+                        <Text
+                            accessibilityRole="alert"
+                            className="text-sm text-rose-700"
+                        >
+                            {error || gps.error}
+                        </Text>
+                    ) : null}
+                    <Button
+                        isLoading={busy}
+                        disabled={busy || gps.loading}
+                        onPress={() => void submit()}
+                    >
+                        Publish listing
+                    </Button>
+                </ScrollView>
+            </KeyboardAvoidingView>
+        </MarketScreen>
     );
 }

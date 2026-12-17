@@ -9,8 +9,16 @@ const socketAuth = async (socket, next) => {
         const user = await User.findById(decoded.id).select('_id role tokenVersion');
         if (!user || decoded.tv !== user.tokenVersion) return next(new Error('Invalid token'));
         socket.user = user;
+        socket.authExpiresAt = decoded.exp ? decoded.exp * 1000 : null;
         next();
     } catch { next(new Error('Invalid token')); }
 };
 
-module.exports = { socketAuth };
+const currentSocketUser = async socket => {
+    const user = await User.findById(socket.user?._id).select('tokenVersion');
+    const valid = user && user.tokenVersion === socket.user.tokenVersion && (!socket.authExpiresAt || socket.authExpiresAt > Date.now());
+    if (!valid) socket.disconnect(true);
+    return !!valid;
+};
+
+module.exports = { socketAuth, currentSocketUser };

@@ -1,145 +1,199 @@
 const Shop = require('../models/Shop');
 const Product = require('../models/Product');
+const { escapeSearch } = require('../utils/marketplace');
 
-// Global Search (Shops & Products)
+const pageNumber = (value) =>
+    Math.max(1, Math.min(10000, Number.parseInt(value, 10) || 1));
+const facet = (page, limit) => ({
+    $facet: {
+        rows: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+        count: [{ $count: 'total' }],
+    },
+});
+const unpack = (result, page, limit) => ({
+    rows: result[0]?.rows || [],
+    pagination: {
+        page,
+        limit,
+        total: result[0]?.count[0]?.total || 0,
+        pages: Math.ceil((result[0]?.count[0]?.total || 0) / limit),
+    },
+});
+
 const globalSearch = async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     try {
-        const query = req.query.q;
-
-        if (!query || query.trim() === '') {
-            return res.status(200).json({ shops: [], products: [] });
-        }
-
-        const safeQuery = query.trim();
-
-        // Escape special characters to prevent NoSQL injection
-        const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const sanitizedQuery = escapeRegex(safeQuery);
-
-        // 1. Search Shops using Atlas Search (Fallback to Regex if index is building)
-        let shops = [];
-        try {
-            shops = await Shop.aggregate([
-                {
-                    $search: {
-                        index: "default",
-                        text: {
-                            query: safeQuery, // Atlas Search handles escaping
-                            path: ["name", "category"],
-                            fuzzy: { maxEdits: 1 }
-                        }
-                    }
+        if (req.query.q !== undefined && typeof req.query.q !== 'string')
+            return res.status(400).json({ message: 'Enter a search term' });
+        const query = (req.query.q || '').trim();
+        if (query.length > 100)
+            return res
+                .status(400)
+                .json({ message: 'Search is limited to 100 characters' });
+        const page = pageNumber(req.query.page),
+            shopPage = pageNumber(req.query.shopPage),
+            limit = 20,
+            shopLimit = 10;
+        if (!query)
+            return res.json({
+                shops: [],
+                products: [],
+                pagination: {
+                    products: { page: 1, pages: 0, total: 0, limit },
+                    shops: { page: 1, pages: 0, total: 0, limit: shopLimit },
                 },
-                { $limit: 10 }
-            ]);
-        } catch (searchErr) {
-            console.log("Atlas Search failed for shops (falling back to regex):", searchErr.message);
-            shops = await Shop.find({
-                $or: [
-                    { name: { $regex: sanitizedQuery, $options: 'i' } },
-                    { category: { $regex: sanitizedQuery, $options: 'i' } }
-                ]
-            }).limit(10).lean();
-        }
-
-        // 2. Search Products using Atlas Search + Lookup Shop details
-        let products = [];
-        try {
-            products = await Product.aggregate([
+            });
+        const regex = { $regex: escapeSearch(query), $options: 'i' },
+            availableOnly = req.query.available === 'true';
+        const shopFilter = { isActive: { $ne: false }, archivedAt: null };
+        if (availableOnly) shopFilter.isOpen = true;
+        const [shopResult, productResult] = await Promise.all([
+            Shop.aggregate([
                 {
-                    $search: {
-                        index: "default",
-                        text: {
-                            query: safeQuery,
-                            path: ["name", "category"],
-                        }
-                    }
+                    $match: {
+                        ...shopFilter,
+                        $or: [{ name: regex }, { category: regex }],
+                    },
                 },
-                { $limit: 20 },
-                // Filter by approved status
-                { $match: { approvalStatus: 'approved' } },
-                // Match with shop to ensure shop exists and is active
-                {
-                    $lookup: {
-                        from: "shops",
-                        localField: "shopId",
-                        foreignField: "_id",
-                        as: "shopDetails"
-                    }
-                },
-                { $unwind: "$shopDetails" },
-                // Project the fields we need
                 {
                     $project: {
-                        _id: 1,
                         name: 1,
-                        price: 1,
-                        category: 1,
+                        address: 1,
                         image: 1,
-                        inStock: 1,
-                        shopId: 1,
-                        shopName: "$shopDetails.name",
-                        shopAddress: "$shopDetails.address",
-                        shopIsOpen: "$shopDetails.isOpen",
-                        score: { $meta: "searchScore" }
-                    }
-                }
-            ]);
-        } catch (searchErr) {
-            console.log("Atlas Search failed for products (falling back to regex):", searchErr.message);
-            products = await Product.aggregate([
+                        category: 1,
+                        isOpen: 1,
+                    },
+                },
+                { $sort: { isOpen: -1, name: 1, _id: 1 } },
+                facet(shopPage, shopLimit),
+            ]).option({ maxTimeMS: 5000 }),
+            Product.aggregate([
                 {
                     $match: {
                         approvalStatus: 'approved',
-                        $or: [
-                            { name: { $regex: sanitizedQuery, $options: 'i' } },
-                            {
-                                $expr: {
-                                    $regexMatch: {
-                                        input: { $toString: { $ifNull: ["$category", ""] } },
-                                        regex: sanitizedQuery,
-                                        options: "i"
-                                    }
-                                }
-                            }
-                        ]
-                    }
+                        isHidden: { $ne: true },
+                        ...(availableOnly ? { inStock: true } : {}),
+                    },
                 },
-                { $limit: 20 },
                 {
                     $lookup: {
-                        from: "shops",
-                        localField: "shopId",
-                        foreignField: "_id",
-                        as: "shopDetails"
-                    }
+                        from: 'itemcategories',
+                        let: {
+                            categoryId: {
+                                $convert: {
+                                    input: '$category',
+                                    to: 'objectId',
+                                    onError: null,
+                                    onNull: null,
+                                },
+                            },
+                            shop: '$shopId',
+                        },
+                        pipeline: [
+                            {
+                                $match: {
+                                    $expr: {
+                                        $and: [
+                                            { $eq: ['$_id', '$$categoryId'] },
+                                            {
+                                                $or: [
+                                                    {
+                                                        $eq: [
+                                                            '$isGlobal',
+                                                            true,
+                                                        ],
+                                                    },
+                                                    {
+                                                        $eq: [
+                                                            '$shopId',
+                                                            '$$shop',
+                                                        ],
+                                                    },
+                                                ],
+                                            },
+                                        ],
+                                    },
+                                },
+                            },
+                            { $project: { name: 1 } },
+                        ],
+                        as: 'categoryInfo',
+                    },
                 },
-                { $unwind: "$shopDetails" },
+                {
+                    $set: {
+                        categoryLabel: {
+                            $ifNull: [
+                                { $arrayElemAt: ['$categoryInfo.name', 0] },
+                                {
+                                    $cond: [
+                                        {
+                                            $eq: [
+                                                { $type: '$category' },
+                                                'string',
+                                            ],
+                                        },
+                                        '$category',
+                                        '',
+                                    ],
+                                },
+                            ],
+                        },
+                    },
+                },
+                {
+                    $match: {
+                        $or: [{ name: regex }, { categoryLabel: regex }],
+                    },
+                },
+                {
+                    $lookup: {
+                        from: 'shops',
+                        localField: 'shopId',
+                        foreignField: '_id',
+                        pipeline: [
+                            { $match: shopFilter },
+                            { $project: { name: 1, address: 1, isOpen: 1 } },
+                        ],
+                        as: 'shop',
+                    },
+                },
+                { $unwind: '$shop' },
                 {
                     $project: {
-                        _id: 1,
                         name: 1,
                         price: 1,
-                        category: 1,
                         image: 1,
+                        quantity: 1,
                         inStock: 1,
                         shopId: 1,
-                        shopName: "$shopDetails.name",
-                        shopAddress: "$shopDetails.address",
-                        shopIsOpen: "$shopDetails.isOpen"
-                    }
-                }
-            ]);
-        }
-
-        res.status(200).json({ shops, products });
-
+                        category: '$categoryLabel',
+                        shopName: '$shop.name',
+                        shopAddress: '$shop.address',
+                        shopIsOpen: '$shop.isOpen',
+                    },
+                },
+                { $sort: { shopIsOpen: -1, inStock: -1, name: 1, _id: 1 } },
+                facet(page, limit),
+            ]).option({ maxTimeMS: 5000 }),
+        ]);
+        const shops = unpack(shopResult, shopPage, shopLimit),
+            products = unpack(productResult, page, limit);
+        return res.json({
+            shops: shops.rows,
+            products: products.rows,
+            pagination: {
+                shops: shops.pagination,
+                products: products.pagination,
+            },
+        });
     } catch (error) {
-        console.error("Global search error:", error);
-        res.status(500).json({ message: "Something went wrong while searching." });
+        console.error('[Search]', error.name);
+        return res
+            .status(503)
+            .json({
+                message: 'Search is unavailable right now. Please retry.',
+            });
     }
 };
-
-module.exports = {
-    globalSearch
-};
+module.exports = { globalSearch };

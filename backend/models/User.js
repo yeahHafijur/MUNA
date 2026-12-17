@@ -32,6 +32,7 @@ const userSchema = new mongoose.Schema({
         lng: { type: Number, required: true },
         address: { type: String }
     }],
+    locationsVersion: { type: Number, default: 0 },
     createdAt: {
         type: Date,
         default: Date.now

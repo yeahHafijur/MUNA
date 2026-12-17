@@ -74,6 +74,10 @@ The web [admin workspace](docs/admin-workspace.md) connects operations, shop onb
 
 The web [vendor workspace](docs/vendor-workspace.md) connects the order queue, catalogue, Godown imports and shop settings with owner-scoped data and shared navigation.
 
+The web [account workspace](docs/account-workspace.md) connects personal details, saved addresses, checkout state and account safety while preserving the customer interface.
+
+The [Daily Market revival](docs/daily-market.md) connects nearby listings, posting, owner controls and buyer/seller chat on web and native, with shared authorization and retry-safe writes. The local batch still needs staging/device release checks.
+
 ## Deployment
 
 The web deployment proxies API and Socket.IO polling requests to the backend. Native API configuration and the existing Play Store package/signing identity must be preserved when shipping an update. New unique indexes require a staging preflight for duplicate data. Previously exposed credentials must be rotated before deployment or publishing the repository history.

@@ -12,6 +12,7 @@ const {
 const { protect, authorize } = require("../middleware/authMiddleware");
 
 router.get("/active", protect, getActiveOrder);
+router.post('/preview', require('../controllers/cartController').previewCart);
 router.post("/", protect, authorize("customer", "vendor"), placeOrder);
 router.get("/customer", protect, authorize("customer", "vendor"), getCustomerOrders);
 router.put("/:id/cancel", protect, authorize("customer", "vendor"), cancelOrder);

@@ -8,6 +8,7 @@ const User = require('../models/User');
 const { calculateDeliveryQuote, coordinates, toPaise } = require('../utils/delivery');
 const { dayRange } = require('../utils/dateRange');
 const { sendAndSaveNotification } = require('../utils/notificationService');
+const { normalizeOrderItems, priceOrderItems } = require('../utils/orderItems');
 
 const ACTIVE_STATUSES = ['pending', 'accepted', 'preparing', 'out_for_delivery'];
 const TRANSITIONS = {
@@ -34,25 +35,16 @@ const safeVendorOrder = order => {
 
 // Prices and delivery are re-read inside the transaction; retry keys belong to one customer.
 const placeOrder = async (req, res) => {
-    const { shopId, items, deliveryLocation, customerPhone, instructions = '' } = req.body || {};
+    const { shopId, items, deliveryLocation, customerPhone, instructions = '', expectedTotal } = req.body || {};
     let idempotencyKey;
     let requestHash;
     try {
         if (!validId(shopId)) fail(400, 'Invalid Shop ID');
-        if (!Array.isArray(items) || items.length < 1 || items.length > 50) fail(400, 'An order must contain between 1 and 50 items');
         if (typeof instructions !== 'string' || instructions.length > 2000) fail(400, 'Instructions must be no longer than 2000 characters');
         if (typeof deliveryLocation?.address !== 'string' || !deliveryLocation.address.trim() || deliveryLocation.address.length > 1000) fail(400, 'A delivery address is required');
-        const normalized = new Map();
-        for (const item of items) {
-            if (!item || !validId(item.productId)) fail(400, 'Invalid product in cart');
-            if (!['number', 'string'].includes(typeof item.quantity)) fail(400, 'Invalid item quantity');
-            const quantity = Number(item.quantity);
-            if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) fail(400, 'Each item quantity must be a whole number between 1 and 50');
-            const id = item.productId.toLowerCase();
-            const combined = (normalized.get(id) || 0) + quantity;
-            if (combined > 50) fail(400, 'A maximum of 50 units of one product is allowed');
-            normalized.set(id, combined);
-        }
+        const normalized = normalizeOrderItems(items);
+        if (expectedTotal !== undefined && (!['number', 'string'].includes(typeof expectedTotal) || String(expectedTotal).trim() === '')) fail(400, 'Invalid confirmed total');
+        const confirmedTotal = expectedTotal === undefined ? undefined : toPaise(expectedTotal);
         const key = req.get('Idempotency-Key');
         if (key !== undefined) {
             if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) fail(400, 'Invalid order request key');
@@ -62,7 +54,8 @@ const placeOrder = async (req, res) => {
         const location = coordinates(deliveryLocation.lat, deliveryLocation.lng);
         if (!location) fail(400, 'A valid delivery location is required');
         requestHash = crypto.createHash('sha256').update(JSON.stringify({ shopId, items: normalizedItems,
-            location, address: deliveryLocation.address.trim(), instructions: instructions.trim(), phone: customerPhone || '' })).digest('hex');
+            location, address: deliveryLocation.address.trim(), instructions: instructions.trim(), phone: customerPhone || '',
+            ...(confirmedTotal !== undefined ? { expectedTotal: confirmedTotal } : {}) })).digest('hex');
         if (idempotencyKey) {
             const existing = await Order.findOne({ customerId: req.user._id, idempotencyKey });
             if (existing) {
@@ -86,17 +79,12 @@ const placeOrder = async (req, res) => {
             const quote = calculateDeliveryQuote(shop, location.lat, location.lng);
             const products = await Product.find({ _id: { $in: [...normalized.keys()] }, shopId,
                 inStock: true, approvalStatus: 'approved', isHidden: { $ne: true } }).session(session).lean();
-            if (products.length !== normalized.size) fail(400, 'One or more items are unavailable. Please refresh your cart.');
-            const productMap = new Map(products.map(product => [String(product._id), product]));
-            let subtotal = 0;
-            const verifiedItems = normalizedItems.map(([productId, quantity]) => {
-                const product = productMap.get(productId);
-                subtotal += toPaise(product.price) * quantity;
-                return { productId, quantity, name: product.name, price: toPaise(product.price) / 100 };
-            });
-            if (!Number.isSafeInteger(subtotal)) fail(400, 'Order total is too large');
+            const priced = priceOrderItems(normalized, products);
+            const subtotal = priced.subtotal;
+            const verifiedItems = priced.items.map(({ productId, quantity, name, price }) => ({ productId, quantity, name, price }));
             if (subtotal < toPaise(shop.deliverySettings?.minOrderAmount ?? 0)) fail(400, `Minimum item total for this shop is Rs ${shop.deliverySettings.minOrderAmount}`);
-            const customer = await User.findById(req.user._id).session(session);
+            if (confirmedTotal !== undefined && confirmedTotal !== subtotal + toPaise(quote.deliveryFee)) fail(409, 'Prices or delivery charges changed. Review the refreshed total before placing your order.');
+            const customer = await User.findByIdAndUpdate(req.user._id, { $inc: { __v: 1 } }, { session, returnDocument: 'after' });
             if (!customer) fail(401, 'Please sign in again');
             if (!customer.phone) {
                 if (typeof customerPhone !== 'string' || !/^\d{10}$/.test(customerPhone)) fail(400, 'A valid 10-digit phone number is required');

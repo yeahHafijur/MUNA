@@ -1,314 +1,356 @@
-import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate, Navigate } from 'react-router-dom';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+    useInfiniteQuery,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
+import { ArrowLeft, Send, Check, CheckCheck, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { socket } from '../utils/socket';
+import {
+    appendMessage,
+    fetchMarketJSON,
+    mergeMessages,
+    otherParticipant,
+} from '../utils/marketplace';
+import { MarketError, MarketSignIn } from '../components/market/MarketUI';
+import '../components/market/market.css';
 
-const IcoBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>;
-const IcoSend = () => <svg fill="currentColor" viewBox="0 0 24 24" className="w-5 h-5"><path d="M3.478 2.405a.75.75 0 00-.926.94l2.432 7.905H13.5a.75.75 0 010 1.5H4.984l-2.432 7.905a.75.75 0 00.926.94 60.519 60.519 0 0018.445-8.986.75.75 0 000-1.218A60.517 60.517 0 003.478 2.405z" /></svg>;
-const IcoDoubleTick = ({ read }) => (
-    <svg viewBox="0 0 24 24" fill="none" className={`w-4 h-4 inline-block ml-1 -mb-1 ${read ? 'text-blue-400' : 'text-slate-400'}`}>
-        <path d="M4 12l4 4 8-8M10 16l4 4 8-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-);
-
-const ChatScreen = () => {
-    const { sessionId } = useParams();
-    const navigate = useNavigate();
-    const { token, user } = useAuth();
-    const queryClient = useQueryClient();
-    
-    const messagesEndRef = useRef(null);
-    const observerTarget = useRef(null);
-    
-    const [inputText, setInputText] = useState('');
-    const [connected, setConnected] = useState(false);
-
-    // Infinite Query for pagination
-    const { 
-        data, 
-        fetchNextPage, 
-        hasNextPage, 
-        isFetchingNextPage, 
-        isLoading 
-    } = useInfiniteQuery({
-        queryKey: ['chatMessages', sessionId],
-        queryFn: async ({ pageParam = 1 }) => {
-            const res = await fetch(`/api/chat/sessions/${sessionId}/messages?page=${pageParam}&limit=30`, {
-                
-            });
-            if (!res.ok) throw new Error('Failed to fetch messages');
-            return res.json();
-        },
-        initialPageParam: 1,
-        getNextPageParam: (lastPage) => lastPage.nextCursor,
-        enabled: !!sessionId && !!user,
-        refetchInterval: connected ? false : 15000,
-    });
-
-    // Flatten pages: page 1 is latest (but reversed), page 2 is older. 
-    // We want older messages at the top, so we reverse the pages array.
-    const messages = data ? [...data.pages].reverse().flatMap(page => page.messages) : [];
-
-    // Intersection Observer for Infinite Scrolling
-    useEffect(() => {
-        const observer = new IntersectionObserver(
-            entries => {
-                if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
-                    // Save current scroll height to maintain position
-                    const container = document.getElementById('chat-scroll-container');
-                    const oldHeight = container ? container.scrollHeight : 0;
-                    
-                    fetchNextPage().then(() => {
-                        // Adjust scroll position after loading older messages
-                        setTimeout(() => {
-                            if (container) {
-                                container.scrollTop = container.scrollHeight - oldHeight;
-                            }
-                        }, 50);
-                    });
-                }
-            },
-            { threshold: 0.1 }
+export default function ChatScreen() {
+    const { sessionId } = useParams(),
+        { user } = useAuth();
+    if (!user)
+        return (
+            <div className="market-workspace">
+                <MarketSignIn from={'/chat/' + sessionId} />
+            </div>
         );
-        if (observerTarget.current) observer.observe(observerTarget.current);
-        return () => observer.disconnect();
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-    // WebSocket Integration
+    return (
+        <Conversation
+            key={user._id + sessionId}
+            sessionId={sessionId}
+            user={user}
+        />
+    );
+}
+function Conversation({ sessionId, user }) {
+    const { isCurrentAccount } = useAuth();
+    const client = useQueryClient();
+    const [text, setText] = useState(''),
+        [sending, setSending] = useState(false),
+        [error, setError] = useState(''),
+        [connected, setConnected] = useState(false);
+    const [visible, setVisible] = useState(
+        () => document.visibilityState !== 'hidden',
+    );
+    const end = useRef(null),
+        thread = useRef(null),
+        lock = useRef(false),
+        retry = useRef(null);
+    const key = ['market-messages', user._id, sessionId];
+    const metadata = useQuery({
+        queryKey: ['market-chat', user._id, sessionId],
+        queryFn: ({ signal }) =>
+            fetchMarketJSON('/api/chat/sessions/' + sessionId, { signal }),
+        retry: false,
+    });
+    const history = useInfiniteQuery({
+        queryKey: key,
+        initialPageParam: null,
+        queryFn: ({ pageParam, signal }) =>
+            fetchMarketJSON(
+                `/api/chat/sessions/${sessionId}/messages?limit=30` +
+                    (pageParam
+                        ? '&before=' + encodeURIComponent(pageParam)
+                        : ''),
+                { signal },
+            ),
+        getNextPageParam: (page) => page.nextBefore || undefined,
+        enabled: !!metadata.data && visible,
+        refetchInterval: connected ? false : 45000,
+        refetchIntervalInBackground: false,
+        staleTime: 0,
+    });
+    const messages = mergeMessages(history.data?.pages),
+        other = otherParticipant(metadata.data, user._id);
     useEffect(() => {
-        if (!sessionId || !user?._id) return;
-        const handleConnect = () => {
+        const change = () => {
+            const active = document.visibilityState !== 'hidden';
+            setVisible(active);
+            if (active) {
+                client.invalidateQueries({
+                    queryKey: ['market-messages', user._id, sessionId],
+                });
+                client.invalidateQueries({ queryKey: ['unreadChatCount'] });
+            }
+        };
+        document.addEventListener('visibilitychange', change);
+        return () => document.removeEventListener('visibilitychange', change);
+    }, [client, sessionId, user._id]);
+    useEffect(() => {
+        if (!metadata.data) return;
+        const queryKey = ['market-messages', user._id, sessionId];
+        const connect = () => {
             setConnected(true);
             socket.emit('join_room', sessionId);
-            queryClient.invalidateQueries({ queryKey: ['chatMessages', sessionId] });
+            if (document.visibilityState !== 'hidden')
+                client.invalidateQueries({ queryKey });
         };
-        const handleDisconnect = () => setConnected(false);
-
-        const handleReceiveMessage = (message) => {
-            if (message.sessionId !== sessionId) return;
-            queryClient.setQueryData(['chatMessages', sessionId], (oldData) => {
-                if (!oldData) return oldData;
-                if (oldData.pages.some(page => page.messages.some(item => item._id === message._id))) return oldData;
-                const newPages = [...oldData.pages];
-                // page 0 contains the newest messages
-                newPages[0] = {
-                    ...newPages[0],
-                    messages: [...newPages[0].messages, message]
-                };
-                return { ...oldData, pages: newPages };
-            });
-
-            // If I receive a message not sent by me, mark it as read immediately
-            if (message.senderId !== user._id) {
-                socket.emit("mark_as_read", { sessionId, messageIds: [message._id] });
-            }
-
-            setTimeout(() => {
-                messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-            }, 100);
-        };
-
-        const handleMessagesRead = (messageIds) => {
-            if (!Array.isArray(messageIds)) return;
-            queryClient.setQueryData(['chatMessages', sessionId], (oldData) => {
-                if (!oldData) return oldData;
-                const newPages = oldData.pages.map(page => ({
-                    ...page,
-                    messages: page.messages.map(msg => 
-                        messageIds.includes(msg._id) ? { ...msg, isRead: true } : msg
+        const disconnect = () => setConnected(false);
+        const receive = (message) => {
+            if (message.sessionId !== sessionId || !isCurrentAccount(user._id))
+                return;
+            const nearBottom =
+                thread.current &&
+                thread.current.scrollHeight -
+                    thread.current.scrollTop -
+                    thread.current.clientHeight <
+                    120;
+            client.setQueryData(queryKey, (old) => appendMessage(old, message));
+            client.invalidateQueries({ queryKey: ['market-chats'] });
+            if (
+                message.senderId !== user._id &&
+                document.visibilityState !== 'hidden'
+            )
+                fetchMarketJSON(`/api/chat/sessions/${sessionId}/read`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ messageIds: [message._id] }),
+                })
+                    .then(() =>
+                        client.invalidateQueries({
+                            queryKey: ['unreadChatCount'],
+                        }),
                     )
-                }));
-                return { ...oldData, pages: newPages };
-            });
+                    .catch(() => {});
+            if (nearBottom || message.senderId === user._id)
+                setTimeout(
+                    () => end.current?.scrollIntoView({ block: 'end' }),
+                    0,
+                );
         };
-
-        socket.on("receive_message", handleReceiveMessage);
-        socket.on("messages_read", handleMessagesRead);
-        socket.on('connect', handleConnect);
-        socket.on('disconnect', handleDisconnect);
-        socket.on('connect_error', handleDisconnect);
+        const read = (ids) => {
+            if (!Array.isArray(ids)) return;
+            client.setQueryData(queryKey, (old) =>
+                old
+                    ? {
+                          ...old,
+                          pages: old.pages.map((page) => ({
+                              ...page,
+                              messages: page.messages.map((message) =>
+                                  ids.includes(message._id)
+                                      ? { ...message, isRead: true }
+                                      : message,
+                              ),
+                          })),
+                      }
+                    : old,
+            );
+        };
+        socket.on('connect', connect);
+        socket.on('disconnect', disconnect);
+        socket.on('connect_error', disconnect);
+        socket.on('receive_message', receive);
+        socket.on('messages_read', read);
         socket.connect();
-        if (socket.connected) handleConnect();
-
+        if (socket.connected) connect();
         return () => {
-            socket.off("receive_message", handleReceiveMessage);
-            socket.off("messages_read", handleMessagesRead);
-            socket.off('connect', handleConnect);
-            socket.off('disconnect', handleDisconnect);
-            socket.off('connect_error', handleDisconnect);
+            socket.emit('leave_room', sessionId);
+            socket.off('connect', connect);
+            socket.off('disconnect', disconnect);
+            socket.off('connect_error', disconnect);
+            socket.off('receive_message', receive);
+            socket.off('messages_read', read);
             socket.disconnect();
         };
-    }, [sessionId, queryClient, user?._id]);
-
+    }, [client, metadata.data, sessionId, user._id, isCurrentAccount]);
     useEffect(() => {
-        if (!user || !connected || !data) return;
-        const unreadIds = data.pages.flatMap(page => page.messages)
-            .filter(message => message.senderId !== user._id && !message.isRead).map(message => message._id);
-        if (!unreadIds.length) return;
-        for (let index = 0; index < unreadIds.length; index += 100) socket.emit('mark_as_read', { sessionId, messageIds: unreadIds.slice(index, index + 100) });
-        queryClient.setQueryData(['chatMessages', sessionId], old => old ? {
-            ...old, pages: old.pages.map(page => ({ ...page, messages: page.messages.map(message =>
-                unreadIds.includes(message._id) ? { ...message, isRead: true } : message) }))
-        } : old);
-    }, [data, connected, user, sessionId, queryClient]);
-
-    // Initial scroll to bottom
-    useEffect(() => {
-        if (messages.length > 0 && data?.pages.length === 1) {
-            messagesEndRef.current?.scrollIntoView();
-        }
-    }, [data?.pages.length, messages.length]);
-
-    // Send Message Mutation
-    const sendMutation = useMutation({
-        mutationFn: async (text) => {
-            const res = await fetch(`/api/chat/sessions/${sessionId}/messages`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+        if (history.data?.pages.length === 1)
+            end.current?.scrollIntoView({ block: 'end' });
+    }, [history.data?.pages.length]);
+    const send = async (event) => {
+        event.preventDefault();
+        if (lock.current || !text.trim()) return;
+        const value = text.trim();
+        if (retry.current?.text !== value)
+            retry.current = { text: value, id: crypto.randomUUID() };
+        lock.current = true;
+        setSending(true);
+        setError('');
+        try {
+            const message = await fetchMarketJSON(
+                `/api/chat/sessions/${sessionId}/messages`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        text: value,
+                        clientMessageId: retry.current.id,
+                    }),
                 },
-                body: JSON.stringify({ text })
-            });
-            if (!res.ok) throw new Error('Failed to send');
-            return res.json();
-        },
-        onMutate: async (newText) => {
-            await queryClient.cancelQueries({ queryKey: ['chatMessages', sessionId] });
-            const previousData = queryClient.getQueryData(['chatMessages', sessionId]);
-
-            const optimisticMsg = {
-                _id: crypto.randomUUID(),
-                sessionId,
-                senderId: user._id,
-                text: newText,
-                createdAt: new Date().toISOString(),
-                isRead: false
-            };
-
-            queryClient.setQueryData(['chatMessages', sessionId], (oldData) => {
-                if (!oldData) return oldData;
-                const newPages = [...oldData.pages];
-                newPages[0] = {
-                    ...newPages[0],
-                    messages: [...newPages[0].messages, optimisticMsg]
-                };
-                return { ...oldData, pages: newPages };
-            });
-
-            setTimeout(() => {
-                messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-            }, 50);
-
-            return { previousData, temporaryId: optimisticMsg._id };
-        },
-        onSuccess: (message, text, context) => {
-            queryClient.setQueryData(['chatMessages', sessionId], old => {
-                if (!old) return old;
-                const pages = old.pages.map(page => ({ ...page, messages: page.messages.filter(item => item._id !== context.temporaryId) }));
-                if (!pages.some(page => page.messages.some(item => item._id === message._id))) pages[0].messages.push(message);
-                return { ...old, pages };
-            });
-        },
-        onError: (err, newText, context) => {
-            queryClient.setQueryData(['chatMessages', sessionId], context.previousData);
-        },
-        onSettled: () => {
-            // queryClient.invalidateQueries(['chatMessages', sessionId]); // No longer needed, socket handles sync!
-            queryClient.invalidateQueries({ queryKey: ['chatSessions'] });
+            );
+            if (!isCurrentAccount(user._id)) return;
+            client.setQueryData(key, (old) => appendMessage(old, message));
+            setText('');
+            retry.current = null;
+            client.invalidateQueries({ queryKey: ['market-chats'] });
+            setTimeout(() => end.current?.scrollIntoView({ block: 'end' }), 0);
+        } catch (error) {
+            setError(error.message);
+        } finally {
+            lock.current = false;
+            setSending(false);
         }
-    });
-
-    const handleSend = (e) => {
-        e.preventDefault();
-        if (!inputText.trim() || sendMutation.isPending || !user) return;
-        sendMutation.mutate(inputText.trim());
-        setInputText('');
     };
-
-    if (!user) return <Navigate to="/login" replace />;
-
+    const older = async () => {
+        const element = thread.current,
+            oldHeight = element?.scrollHeight || 0;
+        await history.fetchNextPage();
+        requestAnimationFrame(() => {
+            if (element) element.scrollTop = element.scrollHeight - oldHeight;
+        });
+    };
     return (
-        <div className="fixed inset-0 z-[100] flex flex-col bg-slate-100 font-sans overflow-hidden">
-            <header className="shrink-0 h-14 bg-white border-b border-slate-200 flex items-center px-4 z-50">
-                <button onClick={() => navigate(-1)} className="p-2 -ml-2 text-slate-800 active:bg-slate-100 rounded-full transition-colors">
-                    <IcoBack />
+        <div className="market-chat">
+            <header>
+                <Link
+                    className="market-icon"
+                    to="/chat"
+                    aria-label="Back to messages"
+                    title="Back to messages"
+                >
+                    <ArrowLeft size={20} />
+                </Link>
+                <div>
+                    <h1>
+                        {other?.name ||
+                            (metadata.isPending
+                                ? 'Loading conversation...'
+                                : 'Conversation')}
+                    </h1>
+                    <p>
+                        {metadata.data?.itemId?.title ||
+                            metadata.data?.listingSnapshot?.title ||
+                            'Listing unavailable'}
+                        {metadata.data && !metadata.data.itemId
+                            ? ' (unavailable)'
+                            : ''}
+                    </p>
+                </div>
+                <button
+                    className="market-icon"
+                    title="Refresh conversation"
+                    aria-label="Refresh conversation"
+                    disabled={history.isFetching || metadata.isFetching}
+                    onClick={() => {
+                        metadata.refetch();
+                        history.refetch();
+                    }}
+                >
+                    <RefreshCw size={17} />
                 </button>
-                <div className="ml-2 flex-1 min-w-0">
-                    <h1 className="text-base font-bold text-slate-900 tracking-tight truncate">Conversation</h1>
-                </div>
             </header>
-
-            <main id="chat-scroll-container" className="flex-1 overflow-y-auto p-4 space-y-4">
-                
-                {/* Intersection Observer Target for Loading More */}
-                <div ref={observerTarget} className="h-4 flex justify-center items-center">
-                    {isFetchingNextPage && <div className="w-4 h-4 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin"></div>}
-                </div>
-
-                {isLoading ? (
-                    <div className="flex justify-center py-10">
-                        <div className="w-6 h-6 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin"></div>
-                    </div>
-                ) : messages.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-center px-6">
-                        <p className="text-sm text-slate-500 font-medium bg-white px-4 py-2 rounded-xl shadow-sm border border-slate-200">
-                            Send a message to start negotiating.
-                        </p>
-                    </div>
-                ) : (
-                    <div className="space-y-4">
-                        {messages.map((msg, idx) => {
-                            const isMe = msg.senderId === user?._id;
-                            const showTime = idx === 0 || new Date(msg.createdAt) - new Date(messages[idx - 1].createdAt) > 5 * 60 * 1000;
-
-                            return (
-                                <div key={msg._id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                                    {showTime && (
-                                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest my-3 self-center bg-slate-200/50 px-2 py-0.5 rounded">
-                                            {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                        </div>
-                                    )}
-
-                                    <div
-                                        className={`px-4 py-2.5 max-w-[75%] rounded-2xl text-[14px] leading-relaxed shadow-sm flex items-end gap-2 ${isMe
-                                                ? 'bg-slate-900 text-white rounded-br-sm'
-                                                : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'
-                                            }`}
-                                    >
-                                        <span className="whitespace-pre-wrap">{msg.text}</span>
-                                        {isMe && <IcoDoubleTick read={msg.isRead} />}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                        <div ref={messagesEndRef} className="h-1" />
-                    </div>
-                )}
-            </main>
-
-            <footer className="shrink-0 bg-white border-t border-slate-200 p-3 pb-safe">
-                <form onSubmit={handleSend} className="flex gap-2 items-end max-w-3xl mx-auto">
-                    <input
-                        type="text"
-                        value={inputText}
-                        onChange={(e) => setInputText(e.target.value)}
-                        placeholder="Type your message..."
-                        className="flex-1 bg-slate-100 border border-slate-200 rounded-full px-5 py-3 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:bg-white transition-colors h-12"
-                        autoComplete="off"
+            <div className="market-thread" ref={thread}>
+                {metadata.isError ? (
+                    <MarketError
+                        error={metadata.error}
+                        onRetry={() => metadata.refetch()}
                     />
-                    <button
-                        type="submit"
-                        disabled={!inputText.trim() || sendMutation.isPending}
-                        className="w-12 h-12 bg-amber-400 text-amber-950 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition-transform disabled:opacity-50 disabled:bg-slate-200 disabled:text-slate-400"
-                    >
-                        <IcoSend />
-                    </button>
-                </form>
-            </footer>
+                ) : metadata.isPending || history.isPending ? (
+                    <div className="market-state" role="status">
+                        Loading messages...
+                    </div>
+                ) : history.isError ? (
+                    <MarketError
+                        error={history.error}
+                        onRetry={() => history.refetch()}
+                    />
+                ) : (
+                    <>
+                        {history.hasNextPage && (
+                            <button
+                                className="market-button"
+                                disabled={history.isFetchingNextPage}
+                                onClick={older}
+                            >
+                                {history.isFetchingNextPage
+                                    ? 'Loading...'
+                                    : 'Load earlier messages'}
+                            </button>
+                        )}
+                        {!messages.length && (
+                            <div className="market-state">No messages yet</div>
+                        )}
+                        {messages.map((message) => (
+                            <div
+                                key={message._id}
+                                className={
+                                    'market-bubble ' +
+                                    (message.senderId === user._id
+                                        ? 'mine'
+                                        : '')
+                                }
+                            >
+                                <p>{message.text}</p>
+                                <footer>
+                                    <time dateTime={message.createdAt}>
+                                        {new Intl.DateTimeFormat('en-IN', {
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                        }).format(new Date(message.createdAt))}
+                                    </time>
+                                    {message.senderId === user._id &&
+                                        (message.isRead ? (
+                                            <CheckCheck
+                                                size={13}
+                                                aria-label="Read"
+                                            />
+                                        ) : (
+                                            <Check
+                                                size={13}
+                                                aria-label="Sent"
+                                            />
+                                        ))}
+                                </footer>
+                            </div>
+                        ))}
+                    </>
+                )}
+                <div ref={end} />
+            </div>
+            {metadata.data && (
+                <div className="market-composer">
+                    {error && (
+                        <p className="market-note" role="alert">
+                            {error}
+                        </p>
+                    )}
+                    <form onSubmit={send}>
+                        <textarea
+                            aria-label="Message"
+                            value={text}
+                            maxLength={4000}
+                            rows={2}
+                            disabled={sending || !other}
+                            onChange={(event) => setText(event.target.value)}
+                            placeholder={
+                                other ? 'Message...' : 'Account unavailable'
+                            }
+                        />
+                        <button
+                            className="market-button primary"
+                            aria-label={
+                                sending ? 'Sending message' : 'Send message'
+                            }
+                            title="Send message"
+                            disabled={!text.trim() || sending || !other}
+                        >
+                            <Send size={19} />
+                        </button>
+                    </form>
+                </div>
+            )}
         </div>
     );
-};
-
-export default ChatScreen;
+}

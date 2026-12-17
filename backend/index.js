@@ -11,8 +11,8 @@ const moment = require("moment-timezone");
 const compression = require("compression");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
-const ChatMessage = require("./models/ChatMessage");
 const { socketAuth } = require('./middleware/socketAuth');
+const { registerChatSocket } = require('./utils/chatSocket');
 
 dotenv.config();
 
@@ -63,61 +63,7 @@ app.set('socketio', io); // Make it accessible in controllers
 io.engine.use(cookieParser());
 io.use(socketAuth);
 
-io.on("connection", (socket) => {
-    socket.join(`user:${socket.user._id}`);
-    console.log(`User Connected: ${socket.id}`);
-
-    socket.on("join_room", async (sessionId) => {
-        try {
-            if (!mongoose.isObjectIdOrHexString(sessionId)) return;
-            const ChatSession = require('./models/ChatSession');
-            const session = await ChatSession.findById(sessionId);
-            if (!session) return;
-            
-            const userId = socket.user._id.toString();
-            if (session.buyerId.toString() !== userId && session.sellerId.toString() !== userId) {
-                return; // Unauthorized
-            }
-            
-            socket.join(sessionId);
-            console.log(`User with ID: ${socket.id} joined room: ${sessionId}`);
-        } catch(err) {
-            console.error("Socket join_room Error:", err);
-        }
-    });
-
-    socket.on("mark_as_read", async (data) => {
-        // data: { sessionId, messageIds }
-        try {
-            if (!data || !mongoose.isObjectIdOrHexString(data.sessionId) || !Array.isArray(data.messageIds) || data.messageIds.length < 1 || data.messageIds.length > 100) return;
-            if (data.sessionId && data.messageIds && Array.isArray(data.messageIds) && data.messageIds.length > 0) {
-                // Security: only allow marking messages as read in sessions the user belongs to
-                const ChatSession = require('./models/ChatSession');
-                const session = await ChatSession.findById(data.sessionId);
-                const userId = socket.user._id.toString();
-                if (!session || (session.buyerId.toString() !== userId && session.sellerId.toString() !== userId)) {
-                    return; // Unauthorized — ignore
-                }
-
-                const validIds = data.messageIds.filter(id => mongoose.Types.ObjectId.isValid(id));
-                if (validIds.length > 0) {
-                    await ChatMessage.updateMany(
-                        { _id: { $in: validIds }, sessionId: session._id, senderId: { $ne: socket.user._id } },
-                        { $set: { isRead: true } }
-                    );
-                }
-            }
-            // Emit back to the room so the sender's UI updates the ticks
-            socket.to(data.sessionId).emit("messages_read", data.messageIds);
-        } catch (err) {
-            console.error("Socket mark_as_read Error:", err);
-        }
-    });
-
-    socket.on("disconnect", () => {
-        console.log("User Disconnected", socket.id);
-    });
-});
+io.on('connection', socket => registerChatSocket(io, socket));
 
 // Security headers: strict CSP (API returns JSON only) + HSTS preload for HTTPS-only deployments
 app.use(helmet({

@@ -36,7 +36,7 @@ Work started on 2026-11-03 from de0c674. This records the first implementation b
 
 - Rotate exposed database credentials, inspect access, and coordinate Git history cleanup. Source removal alone is not credential revocation.
 - Complete web/native dependency triage without force-upgrading the Expo/React Native stack or accepting npm's downgrade suggestions blindly.
-- Align native chat endpoints and message fields. Keep unfinished native marketplace screens gated until their contracts and navigation work.
+- Daily Market web/native contracts, owner controls and chat navigation are now connected locally and covered by isolated HTTP/socket/browser tests. Complete the staging/physical-device checks and media-retention follow-up in `docs/daily-market.md` before release.
 - Finish customer/vendor history pagination UI and consistent timezone-aware date controls. Server filtering and active-status filtering are implemented.
 - Align native discovery, search and recommendations with vendor delivery radii; complete hidden/inactive filtering across all public discovery endpoints.
 - Transactional admin onboarding and vendor Godown imports are implemented and tested; finish admin moderation/import transaction and idempotency coverage. See `docs/vendor-workspace.md` for vendor-workspace verification.

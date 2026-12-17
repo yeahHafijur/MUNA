@@ -1,88 +1,155 @@
-import { createContext, useState, useContext, useEffect } from 'react';
+import {
+    createContext,
+    useState,
+    useContext,
+    useEffect,
+    useRef,
+    useCallback,
+} from 'react';
 import { toast } from 'react-toastify';
+import {
+    CART_KEY,
+    emptyCart,
+    readCart,
+    normalizeCart,
+    addCartItem,
+    cartTotal,
+    cartSignature,
+} from '../utils/cartState';
 
 const CartContext = createContext();
 export const useCart = () => useContext(CartContext);
 
 export const CartProvider = ({ children }) => {
-    const [cartItems, setCartItems] = useState(() => {
-        try { return JSON.parse(localStorage.getItem('cartItems')) || []; } catch { return []; }
+    const [state, setState] = useState(() => {
+        try {
+            return { ...readCart(localStorage), revision: 0 };
+        } catch {
+            return { ...emptyCart(), revision: 0 };
+        }
     });
-
-    const [cartShopId, setCartShopId] = useState(() => localStorage.getItem('cartShopId') || null);
-
-    // 1. Storage Sync: Update cart if user modifies it in another browser tab (Premium UX)
-    useEffect(() => {
-        const handleStorageChange = (e) => {
-            if (e.key === 'cartItems') setCartItems(e.newValue ? JSON.parse(e.newValue) : []);
-            if (e.key === 'cartShopId') setCartShopId(e.newValue || null);
-        };
-        window.addEventListener('storage', handleStorageChange);
-        return () => window.removeEventListener('storage', handleStorageChange);
+    const latest = useRef(state);
+    const commit = useCallback((cart) => {
+        if (cartSignature(cart) === cartSignature(latest.current)) return;
+        const next = { ...cart, revision: latest.current.revision + 1 };
+        latest.current = next;
+        setState(next);
     }, []);
-
-    // Save to local storage on state change
     useEffect(() => {
-        localStorage.setItem('cartItems', JSON.stringify(cartItems));
-        if (cartShopId) localStorage.setItem('cartShopId', cartShopId);
-        else localStorage.removeItem('cartShopId');
-    }, [cartItems, cartShopId]);
-
-    const addToCart = (product, shopId) => {
-        // THE ZOMATO / BLINKIT RULE
-        if (cartShopId && cartShopId !== shopId) {
-            // UI component ko object return karo takki wo "Replace Cart" wala popup dikha sake
-            return { success: false, error: 'DIFFERENT_SHOP_ERROR' }; 
+        try {
+            localStorage.setItem(
+                CART_KEY,
+                JSON.stringify({
+                    version: 2,
+                    shopId: state.shopId,
+                    items: state.items,
+                }),
+            );
+            localStorage.removeItem('cartItems');
+            localStorage.removeItem('cartShopId');
+        } catch {
+            /* Cart stays usable when browser storage is unavailable. */
         }
-
-        if (!cartShopId) setCartShopId(shopId);
-
-        setCartItems(prev => {
-            const existing = prev.find(item => item.productId === product._id);
-            if (existing) {
-                return prev.map(item => item.productId === product._id 
-                    ? { ...item, quantity: item.quantity + 1 } : item
+    }, [state]);
+    useEffect(() => {
+        const sync = (event) => {
+            if (event.key !== CART_KEY && event.key !== null) return;
+            try {
+                commit(
+                    event.newValue
+                        ? normalizeCart(JSON.parse(event.newValue))
+                        : emptyCart(),
                 );
+            } catch {
+                /* Ignore a corrupt external write. */
             }
-            return [...prev, { productId: product._id, name: product.name, price: product.price, quantity: 1 }];
-        });
-        return { success: true };
-    };
-
-    // 2. New Function: Isko UI (Popup Modal) se call karna jab user dusre shop se order start karna chahe
-    const overrideAndReplaceCart = (product, shopId) => {
-        setCartShopId(shopId);
-        setCartItems([{ productId: product._id, name: product.name, price: product.price, quantity: 1 }]);
-        toast.success("Previous cart cleared. New item added!");
-    };
-
-    const updateQuantity = (productId, newQuantity) => {
-        if (newQuantity <= 0) {
-            removeFromCart(productId);
-            return;
-        }
-        setCartItems(prev => prev.map(item =>
-            item.productId === productId ? { ...item, quantity: newQuantity } : item
-        ));
-    };
-
-    const removeFromCart = (productId) => {
-        setCartItems(prev => {
-            const updated = prev.filter(item => item.productId !== productId);
-            if (updated.length === 0) setCartShopId(null);
-            return updated;
-        });
-    };
-
-    const clearCart = () => {
-        setCartItems([]);
-        setCartShopId(null);
-    };
-
-    const getTotal = () => cartItems.reduce((total, item) => total + (item.price * item.quantity), 0);
-
+        };
+        window.addEventListener('storage', sync);
+        return () => window.removeEventListener('storage', sync);
+    }, [commit]);
+    const add = useCallback(
+        (product, shopId, replace = false) => {
+            const result = addCartItem(
+                latest.current,
+                product,
+                shopId,
+                replace,
+            );
+            if (result.error) {
+                if (result.message) toast.warning(result.message);
+                return { success: false, error: result.error };
+            }
+            commit(result.cart);
+            if (replace) toast.success('Cart updated');
+            return { success: true };
+        },
+        [commit],
+    );
+    const addToCart = useCallback(
+        (product, shopId) => add(product, shopId),
+        [add],
+    );
+    const overrideAndReplaceCart = useCallback(
+        (product, shopId) => add(product, shopId, true),
+        [add],
+    );
+    const removeFromCart = useCallback(
+        (id) => {
+            const current = latest.current,
+                items = current.items.filter((row) => row.productId !== id);
+            commit(
+                items.length ? { shopId: current.shopId, items } : emptyCart(),
+            );
+        },
+        [commit],
+    );
+    const updateQuantity = useCallback(
+        (id, quantity) => {
+            if (!Number.isInteger(quantity) || quantity > 50) {
+                toast.warning('Maximum 50 units per item');
+                return;
+            }
+            if (quantity <= 0) {
+                removeFromCart(id);
+                return;
+            }
+            const current = latest.current;
+            commit({
+                shopId: current.shopId,
+                items: current.items.map((row) =>
+                    row.productId === id ? { ...row, quantity } : row,
+                ),
+            });
+        },
+        [commit, removeFromCart],
+    );
+    const clearCart = useCallback(
+        (expectedRevision) => {
+            if (
+                expectedRevision !== undefined &&
+                expectedRevision !== latest.current.revision
+            )
+                return false;
+            commit(emptyCart());
+            return true;
+        },
+        [commit],
+    );
+    const getTotal = useCallback(() => cartTotal(latest.current.items), []);
     return (
-        <CartContext.Provider value={{ cartItems, cartShopId, addToCart, overrideAndReplaceCart, updateQuantity, removeFromCart, clearCart, getTotal }}>
+        <CartContext.Provider
+            value={{
+                cartItems: state.items,
+                cartShopId: state.shopId,
+                cartRevision: state.revision,
+                addToCart,
+                overrideAndReplaceCart,
+                updateQuantity,
+                removeFromCart,
+                clearCart,
+                getTotal,
+            }}
+        >
             {children}
         </CartContext.Provider>
     );

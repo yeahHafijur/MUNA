@@ -19,6 +19,9 @@ const ProductDetail = lazy(() => import('./pages/ProductDetail'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Login = lazy(() => import('./pages/Login'));
 const Profile = lazy(() => import('./pages/Profile'));
+const AccountLayout = lazy(() => import('./components/account/AccountLayout'));
+const AccountDetails = lazy(() => import('./pages/AccountDetails'));
+const AccountAddresses = lazy(() => import('./pages/AccountAddresses'));
 const CustomerOrders = lazy(() => import('./pages/CustomerOrders'));
 const CustomerSettings = lazy(() => import('./pages/CustomerSettings'));
 const Search = lazy(() => import('./pages/Search'));
@@ -28,6 +31,8 @@ const AllStores = lazy(() => import('./pages/AllStores'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));
 const VendorRequestForm = lazy(() => import('./pages/VendorRequestForm'));
 const DailyMarket = lazy(() => import('./pages/DailyMarket'));
+const MarketLayout = lazy(() => import('./components/market/MarketLayout'));
+const DailyMarketMine = lazy(() => import('./pages/DailyMarketMine'));
 const DailyMarketPost = lazy(() => import('./pages/DailyMarketPost'));
 const DailyMarketItemDetail = lazy(() => import('./pages/DailyMarketItemDetail'));
 const ChatInbox = lazy(() => import('./pages/ChatInbox'));
@@ -165,15 +170,17 @@ const AppContent = () => {
                 />
                 <Route path="/cart" element={<Cart />} />
                 <Route path="/login" element={<Login />} />
-                <Route path="/profile" element={<Profile />} />
+                <Route element={<AccountLayout />}>
+                  <Route path="/profile" element={<Profile />} />
+                  <Route path="/profile/details" element={<AccountDetails />} />
+                  <Route path="/profile/addresses" element={<AccountAddresses />} />
+                  <Route path="/profile/settings" element={<CustomerSettings />} />
+                  <Route path="/profile/*" element={<Navigate to="/profile" replace />} />
+                </Route>
                 <Route path="/profile/orders" element={<CustomerOrders />} />
                 <Route
                   path="/orders"
                   element={<Navigate to="/profile/orders" replace />}
-                />
-                <Route
-                  path="/profile/settings"
-                  element={<CustomerSettings />}
                 />
                 <Route path="/profile/wishlist" element={<Wishlist />} />
                 <Route
@@ -185,7 +192,9 @@ const AppContent = () => {
                 <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                 <Route path="/all-stores" element={<AllStores />} />
                 <Route path="/stores" element={<AllStores />} />
+                <Route element={<MarketLayout />}>
                 <Route path="/daily-market" element={<DailyMarket />} />
+                <Route path="/daily-market/mine" element={<DailyMarketMine />} />
                 <Route
                   path="/daily-market/post"
                   element={<DailyMarketPost />}
@@ -194,6 +203,8 @@ const AppContent = () => {
                   path="/daily-market/item/:id"
                   element={<DailyMarketItemDetail />}
                 />
+                <Route path="/daily-market/*" element={<Navigate to="/daily-market" replace />} />
+                </Route>
                 <Route path="/chat" element={<ChatInbox />} />
                 <Route path="/chat/:sessionId" element={<ChatScreen />} />
               </Routes>

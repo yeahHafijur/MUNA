@@ -1,118 +1,129 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, MessageCircle } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
-import api from '@/api/api';
+import { marketAPI, marketOther } from '@/api/marketplace';
+import { useMarketForeground } from '@/hooks/useMarketLifecycle';
+import {
+    MarketScreen,
+    MarketFailure,
+    MarketLoading,
+    MarketPager,
+} from '@/components/market/MarketUI';
+import { formatDateTime } from '@/utils/format';
 
-const formatTime = (dateString: string) => {
-    const d = new Date(dateString);
-    let h = d.getHours();
-    let m: string | number = d.getMinutes();
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    h = h % 12;
-    h = h ? h : 12;
-    m = m < 10 ? '0' + m : m;
-    return `${h}:${m} ${ampm}`;
-};
-
-export default function ChatListScreen() {
-    const router = useRouter();
-    const { user, token } = useAuth();
-
-    const { data: sessions = [], isLoading } = useQuery({
-        queryKey: ['chat-sessions'],
-        queryFn: async () => {
-            if (!token) return [];
-            const res = await api.get('/api/chat/sessions');
-            return Array.isArray(res.data) ? res.data : [];
-        },
-        enabled: !!token
+export default function MarketChats() {
+    const { user } = useAuth(),
+        router = useRouter(),
+        foreground = useMarketForeground(),
+        [page, setPage] = useState(1);
+    const query = useQuery({
+        queryKey: ['market-chats', user?._id, page],
+        queryFn: ({ signal }) => marketAPI.chats(page, signal),
+        enabled: !!user && foreground,
+        staleTime: 10000,
+        refetchInterval: foreground ? 45000 : false,
     });
-
     return (
-        <View className="flex-1 bg-slate-50">
-            {/* Header */}
-            <View className="bg-white border-b border-slate-100 pt-12 px-4 pb-4 shadow-sm flex-row items-center gap-3">
-                <TouchableOpacity onPress={() => router.back()} className="p-1">
-                    <ArrowLeft size={24} color="#0f172a" />
-                </TouchableOpacity>
-                <Text className="text-[18px] font-black text-slate-900">Chats</Text>
-            </View>
-
-            {isLoading ? (
-                <View className="flex-1 items-center justify-center">
-                    <ActivityIndicator size="large" color="#fbbf24" />
-                </View>
-            ) : sessions.length === 0 ? (
-                <View className="flex-1 items-center justify-center p-4">
-                    <View className="w-20 h-20 bg-slate-100 rounded-full items-center justify-center mb-4">
-                        <MessageCircle size={32} color="#94a3b8" />
-                    </View>
-                    <Text className="text-[18px] font-black text-slate-900 mb-2">No active chats</Text>
-                    <Text className="text-[13px] font-medium text-slate-500 text-center px-6">
-                        When you contact sellers on Daily Market, your chats will appear here.
-                    </Text>
-                </View>
+        <MarketScreen title="Messages" back="/daily-market">
+            {query.isLoading ? (
+                <MarketLoading />
+            ) : query.isError ? (
+                <MarketFailure
+                    error={query.error}
+                    retry={() => void query.refetch()}
+                />
             ) : (
-                <ScrollView 
-                    className="flex-1 px-4 pt-4" 
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{ paddingBottom: 40 }}
-                >
-                    <View className="gap-3">
-                        {sessions.map((session: any) => {
-                            // Identify the other participant
-                            const otherParticipant = session.participants?.find((p: any) => p._id !== user?._id);
-                            const name = otherParticipant?.name || 'MUNA User';
-                            const lastMessage = session.lastMessage?.content || 'Started a conversation';
-                            const isUnread = session.unreadCount && session.unreadCount[user?._id as string] > 0;
-
-                            return (
-                                <TouchableOpacity 
-                                    key={session._id}
-                                    activeOpacity={0.8}
-                                    onPress={() => router.push(`/chat/${session._id}` as any)}
-                                    className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex-row items-center gap-4"
-                                >
-                                    <View className="w-12 h-12 bg-amber-100 rounded-full items-center justify-center border border-amber-200">
-                                        <Text className="text-[20px]">👤</Text>
+                <FlatList
+                    data={query.data?.sessions || []}
+                    keyExtractor={(item) => item._id}
+                    refreshing={query.isRefetching}
+                    onRefresh={() => void query.refetch()}
+                    ListEmptyComponent={
+                        <Text className="text-center p-10 text-slate-500">
+                            No conversations yet
+                        </Text>
+                    }
+                    ListFooterComponent={
+                        <MarketPager
+                            page={page}
+                            pagination={query.data?.pagination}
+                            busy={query.isFetching}
+                            onPage={setPage}
+                        />
+                    }
+                    renderItem={({ item }) => {
+                        const other = marketOther(item, user?._id),
+                            image =
+                                item.itemId?.image ||
+                                item.listingSnapshot?.image;
+                        return (
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Chat with ${other?.name || 'Deleted account'}`}
+                                onPress={() =>
+                                    router.push({
+                                        pathname: '/chat/[sessionId]',
+                                        params: { sessionId: item._id },
+                                    })
+                                }
+                                className="flex-row gap-3 px-4 py-4 border-b border-slate-200 bg-white"
+                            >
+                                {image ? (
+                                    <Image
+                                        source={{ uri: image }}
+                                        contentFit="cover"
+                                        style={{
+                                            width: 56,
+                                            height: 56,
+                                            borderRadius: 6,
+                                        }}
+                                    />
+                                ) : (
+                                    <View className="w-14 h-14 bg-slate-100 rounded-lg" />
+                                )}
+                                <View className="flex-1 gap-1">
+                                    <View className="flex-row justify-between gap-2">
+                                        <Text
+                                            numberOfLines={1}
+                                            className="flex-1 text-sm font-bold text-slate-900"
+                                        >
+                                            {other?.name || 'Deleted account'}
+                                        </Text>
+                                        <Text className="text-xs text-slate-500">
+                                            {formatDateTime(item.updatedAt)}
+                                        </Text>
                                     </View>
-                                    
-                                    <View className="flex-1">
-                                        <View className="flex-row justify-between items-center mb-1">
-                                            <Text className={`text-[15px] ${isUnread ? 'font-black' : 'font-bold'} text-slate-900`} numberOfLines={1}>
-                                                {name}
-                                            </Text>
-                                            <Text className={`text-[11px] font-bold ${isUnread ? 'text-amber-600' : 'text-slate-400'}`}>
-                                                {formatTime(session.updatedAt)}
-                                            </Text>
-                                        </View>
-                                        
-                                        <View className="flex-row items-center justify-between">
-                                            <Text 
-                                                className={`text-[13px] ${isUnread ? 'font-bold text-slate-700' : 'font-medium text-slate-500'} flex-1 mr-4`}
-                                                numberOfLines={1}
-                                            >
-                                                {lastMessage}
-                                            </Text>
-                                            
-                                            {isUnread && (
-                                                <View className="bg-amber-500 w-5 h-5 rounded-full items-center justify-center">
-                                                    <Text className="text-[10px] font-black text-white">
-                                                        {session.unreadCount[user?._id as string]}
-                                                    </Text>
-                                                </View>
-                                            )}
-                                        </View>
+                                    <Text
+                                        numberOfLines={1}
+                                        className="text-xs text-slate-500"
+                                    >
+                                        {item.itemId?.title ||
+                                            item.listingSnapshot?.title ||
+                                            'Listing unavailable'}
+                                    </Text>
+                                    <Text
+                                        numberOfLines={1}
+                                        className="text-sm text-slate-600"
+                                    >
+                                        {item.lastMessage ||
+                                            'Conversation started'}
+                                    </Text>
+                                </View>
+                                {!!item.unreadCount && (
+                                    <View className="self-center rounded-full bg-amber-300 px-2 py-1">
+                                        <Text className="text-xs font-bold">
+                                            {item.unreadCount}
+                                        </Text>
                                     </View>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
-                </ScrollView>
+                                )}
+                            </Pressable>
+                        );
+                    }}
+                />
             )}
-        </View>
+        </MarketScreen>
     );
 }

@@ -13,7 +13,8 @@ const liveBazarSchema = new mongoose.Schema({
     },
     price: {
         type: Number,
-        required: true
+        required: true,
+        min: 0.01
     },
     image: {
         type: String,
@@ -23,6 +24,10 @@ const liveBazarSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    area: { type: String, trim: true, maxlength: 120, default: '' },
+    clientRequestId: { type: String, select: false },
+    requestHash: { type: String, select: false },
+    imagePublicId: { type: String, select: false },
     location: {
         type: {
             type: String,
@@ -49,5 +54,7 @@ const liveBazarSchema = new mongoose.Schema({
 liveBazarSchema.index({ location: '2dsphere' });
 // TTL index to automatically delete items when they expire
 liveBazarSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+liveBazarSchema.index({ userId: 1, createdAt: -1 });
+liveBazarSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } });
 
 module.exports = mongoose.model('LiveBazarItem', liveBazarSchema);

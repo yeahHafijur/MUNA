@@ -22,6 +22,7 @@ The overview shares one small summary query with navigation badges. Counts refer
 - Directory search, status and page are reflected in the URL. Rows link directly to shop details, catalogue and active orders.
 - Shop context remains visible across details, catalogue, orders and approvals. Directory return state preserves its search/filter URL while catalogue and order filters are changed.
 - Catalogue search, category, page and activity-log state survive reload. Category counts include the entire shop catalogue and normalize legacy string/ObjectId category references.
+- Shops → Delivery lets super admins set the delivery radius, base fee, included distance and rate per extra kilometre for each shop. Vendors retain minimum order control.
 - Order monitoring has server-side pagination, date/status/shop/search filters, expandable items, customer calling and explicit refresh controls. Active-order links include older unresolved orders. All dates use Asia/Kolkata; delivery PINs and retry internals are excluded.
 - Vendor-request review creates the owner/shop and marks the request approved in one MongoDB transaction. Concurrent onboarding for the same owner cannot create two shops. A resolved application cannot be reopened through a status toggle; manage its shop instead.
 - Successful onboarding opens the new shop catalogue. Approved requests link back to their shop. Older approvals without a stored shop reference offer a directory search.

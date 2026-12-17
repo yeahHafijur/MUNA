@@ -1,3 +1,4 @@
+import ProductCard from '../components/ProductCard';
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -262,39 +263,20 @@ const ProductDetail = () => {
 
                     {/* Horizontal Scroll Container */}
                     <div className="flex gap-3 overflow-x-auto px-4 pb-2 snap-x [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-                        {similarProducts.map(p => (
-                            <div
-                                key={p._id}
-                                onClick={() => navigate(`/shop/${shopId}/product/${p._id}`)}
-                                className="w-[140px] shrink-0 bg-white rounded-xl border border-slate-100 p-2.5 flex flex-col snap-start cursor-pointer active:scale-[0.98] transition-all shadow-card hover:shadow-card-hover"
-                            >
-                                <div className="aspect-square w-full bg-[#F8F9FA] mb-2 flex items-center justify-center relative rounded-lg overflow-hidden">
-                                    {p.image ? (
-                                        <img src={optimizeImage(p.image, 200)} alt={p.name} className="w-full h-full object-contain mix-blend-multiply" />
-                                    ) : (
-                                        <div className="w-12 h-12"><IcoPlaceholder /></div>
-                                    )}
-                                    {!p.inStock && (
-                                        <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center">
-                                            <span className="bg-slate-800 text-white text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shadow-sm">Sold Out</span>
-                                        </div>
-                                    )}
+                        {similarProducts.map(p => {
+                            const qty = cartItems.find(item => item.productId === p._id)?.quantity || 0;
+                            return (
+                                <div key={p._id} className="w-[164px] shrink-0 snap-start">
+                                    <ProductCard product={{ ...p, shopIsOpen: shop.isOpen }}
+                                        productUrl={`/shop/${shopId}/product/${p._id}`}
+                                        quantity={qty}
+                                        onAddClick={() => handleAdd(p)}
+                                        onIncrement={() => updateQuantity(p._id, qty + 1)}
+                                        onDecrement={() => updateQuantity(p._id, qty - 1)}
+                                    />
                                 </div>
-                                <h3 className="text-xs font-bold text-slate-800 line-clamp-2 leading-snug mb-2 flex-1">
-                                    {p.name} {p.quantity && <span className="text-slate-500">({p.quantity})</span>}
-                                </h3>
-                                <div className="flex items-center justify-between mt-auto">
-                                    <span className="text-sm font-black text-slate-900 tracking-tight">₹{p.price}</span>
-                                    <button
-                                        className="w-7 h-7 rounded-full bg-success-600 text-white flex items-center justify-center active:bg-success-700 active:scale-90 transition-all disabled:opacity-50 shadow-sm"
-                                        disabled={p.inStock === false || !shop.isOpen}
-                                        onClick={(e) => { e.stopPropagation(); handleAdd(p); }}
-                                    >
-                                        <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 </section>
             )}

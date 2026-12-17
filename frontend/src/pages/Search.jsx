@@ -5,26 +5,22 @@ import {
     ArrowLeft,
     Search as SearchIcon,
     X,
-    Store,
-    Package,
     ShoppingBag,
     ChevronRight,
     ChevronLeft,
     RefreshCw,
-    Plus,
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import Modal from '../components/ui/Modal';
-import QuantityControl from '../components/shopping/QuantityControl';
+import ProductCard from '../components/ProductCard';
 import { shopIdOf } from '../utils/cartState';
 import {
     money,
-    categoryLabel,
     searchPage,
     searchParams as updateParams,
 } from '../utils/shopping';
 import { fetchAccountJSON as fetchJSON } from '../utils/accountWorkspace';
-import { optimizeImage } from '../utils/imageUtils';
+import ShopCard from '../components/ShopCard';
 import '../components/shopping/shopping.css';
 
 function Pager({ value, onPage, label, busy }) {
@@ -273,42 +269,7 @@ export default function Search() {
                                     ) : (
                                         <div className="shopping-stores">
                                             {data.shops.map((shop) => (
-                                                <Link
-                                                    className="shopping-store"
-                                                    to={'/shop/' + shop._id}
-                                                    key={shop._id}
-                                                >
-                                                    {shop.image ? (
-                                                        <img
-                                                            src={optimizeImage(
-                                                                shop.image,
-                                                                160,
-                                                            )}
-                                                            alt=""
-                                                            loading="lazy"
-                                                        />
-                                                    ) : (
-                                                        <span className="shopping-store-placeholder">
-                                                            <Store size={24} />
-                                                        </span>
-                                                    )}
-                                                    <div>
-                                                        <h3>{shop.name}</h3>
-                                                        <p>{shop.address}</p>
-                                                        <span
-                                                            className={
-                                                                shop.isOpen
-                                                                    ? 'shopping-open'
-                                                                    : 'shopping-muted'
-                                                            }
-                                                        >
-                                                            {shop.isOpen
-                                                                ? 'Open'
-                                                                : 'Closed'}
-                                                        </span>
-                                                    </div>
-                                                    <ChevronRight size={18} />
-                                                </Link>
+                                                <ShopCard shop={shop} key={shop._id} />
                                             ))}
                                         </div>
                                     )}
@@ -343,125 +304,15 @@ export default function Search() {
                                                                       product._id,
                                                               )
                                                             : null;
-                                                const unavailable =
-                                                    product.shopIsOpen ===
-                                                        false ||
-                                                    product.inStock === false;
                                                 return (
-                                                    <article
-                                                        className="shopping-product"
-                                                        key={product._id}
-                                                    >
-                                                        <Link
-                                                            className="shopping-product-link"
-                                                            to={
-                                                                '/shop/' +
-                                                                shopId +
-                                                                '/product/' +
-                                                                product._id
-                                                            }
-                                                        >
-                                                            {product.image ? (
-                                                                <img
-                                                                    src={optimizeImage(
-                                                                        product.image,
-                                                                        360,
-                                                                    )}
-                                                                    alt={
-                                                                        product.name
-                                                                    }
-                                                                    loading="lazy"
-                                                                    decoding="async"
-                                                                />
-                                                            ) : (
-                                                                <span className="shopping-product-placeholder">
-                                                                    <Package
-                                                                        size={
-                                                                            36
-                                                                        }
-                                                                    />
-                                                                </span>
-                                                            )}
-                                                            <h3>
-                                                                {product.name}
-                                                            </h3>
-                                                            <p>
-                                                                {product.quantity ||
-                                                                    categoryLabel(
-                                                                        product.category,
-                                                                    )}
-                                                            </p>
-                                                        </Link>
-                                                        <Link
-                                                            className="shopping-seller"
-                                                            to={
-                                                                '/shop/' +
-                                                                shopId
-                                                            }
-                                                        >
-                                                            {product.shopName ||
-                                                                'View store'}
-                                                        </Link>
-                                                        <div className="shopping-product-buy">
-                                                            <strong>
-                                                                {money(
-                                                                    product.price,
-                                                                )}
-                                                            </strong>
-                                                            {item ? (
-                                                                <QuantityControl
-                                                                    name={
-                                                                        product.name
-                                                                    }
-                                                                    quantity={
-                                                                        item.quantity
-                                                                    }
-                                                                    unavailable={
-                                                                        unavailable
-                                                                    }
-                                                                    onChange={(
-                                                                        value,
-                                                                    ) =>
-                                                                        updateQuantity(
-                                                                            product._id,
-                                                                            value,
-                                                                        )
-                                                                    }
-                                                                />
-                                                            ) : (
-                                                                <button
-                                                                    className="shopping-add"
-                                                                    disabled={
-                                                                        unavailable
-                                                                    }
-                                                                    aria-label={
-                                                                        'Add ' +
-                                                                        product.name
-                                                                    }
-                                                                    onClick={() =>
-                                                                        add(
-                                                                            product,
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <Plus
-                                                                        size={
-                                                                            15
-                                                                        }
-                                                                    />
-                                                                    Add
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                        {unavailable && (
-                                                            <span className="shopping-unavailable">
-                                                                {product.shopIsOpen ===
-                                                                false
-                                                                    ? 'Store closed'
-                                                                    : 'Out of stock'}
-                                                            </span>
-                                                        )}
-                                                    </article>
+                                                    <ProductCard key={product._id} product={product}
+                                                        productUrl={`/shop/${shopId}/product/${product._id}`}
+                                                        shopUrl={`/shop/${shopId}`}
+                                                        quantity={item?.quantity}
+                                                        onAddClick={() => add(product)}
+                                                        onIncrement={() => updateQuantity(product._id, item.quantity + 1)}
+                                                        onDecrement={() => updateQuantity(product._id, item.quantity - 1)}
+                                                    />
                                                 );
                                             })}
                                         </div>

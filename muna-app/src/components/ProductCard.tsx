@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { Clock } from 'lucide-react-native';
+import { Package, Minus, Plus } from 'lucide-react-native';
 import { getImageUrl } from '@/utils/format';
 import { Product } from '@/types';
 
@@ -23,93 +23,64 @@ const ProductCard: React.FC<ProductCardProps> = memo(({
   onDecrement,
 }) => {
   const currentPrice = product.price || 0;
-  const originalPrice = Math.floor(currentPrice * 1.15); // 15% more
-  const isOutOfStock = product.inStock === false || product.shopIsOpen === false;
+  const mrp = Number(product.mrp);
+  const discount = mrp > currentPrice ? Math.floor(100 * (mrp - currentPrice) / mrp) : 0;
+  const shop = typeof product.shopId === 'object' ? product.shopId : undefined;
+  const closed = product.shopIsOpen === false || shop?.isOpen === false;
+  const status = closed ? 'Shop closed' : product.inStock === false ? 'Out of stock' : '';
+  const category = typeof product.category === 'string' ? product.category : product.category?.name;
+  const unit = product.quantity || (category && !/^[a-f\d]{24}$/i.test(category) ? category : '');
+  const [failed, setFailed] = React.useState<string>();
+  const image = getImageUrl(product.image);
 
   return (
-    <Pressable
-      onPress={onClick}
-      className={`bg-white rounded-[12px] p-2 shadow-sm border border-slate-100 flex-col relative overflow-hidden ${
-        isOutOfStock ? 'opacity-60' : ''
-      }`}>
-      {/* ── IMAGE WRAPPER ── */}
-      <View className="w-full aspect-square rounded-[8px] bg-slate-50 mb-2 p-1 flex-col relative overflow-hidden items-center justify-center">
-        {product.image ? (
-          <Image source={{ uri: getImageUrl(product.image) as string }} style={{ width: '100%', height: '100%' }} contentFit="contain" transition={200} cachePolicy="memory-disk" />
-        ) : (
-          <Text className="text-4xl opacity-50">📦</Text>
-        )}
-
-        {/* Out of stock overlay */}
-        {isOutOfStock && (
-          <View className="absolute inset-0 bg-white/70 items-center justify-center z-20">
-            <Text className="bg-slate-900 text-white text-[10px] font-black px-2 py-1 rounded uppercase tracking-wider">
-              {!product.shopIsOpen ? 'Closed' : 'Out'}
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {/* ── TITLE ── */}
-      <Text className="text-[12px] font-bold text-slate-800 leading-[16px] mb-0.5 tracking-tight h-[32px]" numberOfLines={2}>
-        {product.name}
-      </Text>
-
-      {/* ── SUBTITLE (Weight/Unit) ── */}
-      <View className="mb-1.5 h-[14px] justify-center">
-        {product.quantity ? (
-            <Text className="text-[10px] font-bold text-slate-400 tracking-tight" numberOfLines={1}>
-                {product.quantity}
-            </Text>
-        ) : (typeof product.category === 'object' && product.category?.name) ? (
-            <Text className="text-[10px] font-bold text-slate-400 tracking-tight" numberOfLines={1}>
-                {product.category.name}
-            </Text>
-        ) : null}
-      </View>
-
-      {/* ── BOTTOM ROW (Price & Add Button) ── */}
-      <View className="mt-auto flex-row items-end justify-between pt-1">
-        <View className="flex-col pb-0.5">
-          <Text className="text-[9px] font-bold text-slate-400 line-through leading-none mb-0.5">
-            ₹{originalPrice}
-          </Text>
-          <Text className="text-[13px] font-black text-slate-900 leading-none">
-            ₹{currentPrice}
-          </Text>
-        </View>
-
-        <View>
-          {quantity > 0 ? (
-            <View className="flex-row items-center justify-between bg-emerald-600 rounded-[6px] h-[26px] w-[64px] px-1 shadow-sm">
-              <Pressable onPress={onDecrement} className="w-6 h-full items-center justify-center">
-                <Text className="text-white text-[14px] font-bold leading-none">−</Text>
-              </Pressable>
-              <Text className="text-white text-[11px] font-black">{quantity}</Text>
-              <Pressable onPress={onIncrement} className="w-6 h-full items-center justify-center">
-                <Text className="text-white text-[14px] font-bold leading-none">+</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable
-              onPress={onAddClick}
-              disabled={isOutOfStock}
-              className={`h-[26px] px-3.5 rounded-[6px] flex-row items-center justify-center shadow-sm ${
-                isOutOfStock
-                  ? 'bg-slate-100'
-                  : 'bg-emerald-50 border border-emerald-200'
-              }`}>
-              <Text
-                className={`font-black text-[10px] tracking-wider ${
-                  isOutOfStock ? 'text-slate-400' : 'text-emerald-700'
-                }`}>
-                ADD
+    <View className="bg-white rounded-[20px] border border-slate-200 overflow-hidden grow">
+      <Pressable accessibilityRole="button" onPress={onClick} className="grow">
+        <View className="w-full bg-slate-50 items-center justify-center" style={{ aspectRatio: 1.13 }}>
+          {image && image !== failed ? (
+            <Image source={{ uri: image }} style={{ width: '86%', height: '82%', marginTop: 8 }}
+              contentFit="contain" cachePolicy="memory-disk" transition={160} onError={() => setFailed(image)} />
+          ) : <Package size={36} color="#94a3b8" />}
+          {!!(status || discount) && (
+            <View className={`absolute top-2 left-0 rounded-r-lg px-2 py-1 ${status ? 'bg-slate-800' : 'bg-amber-400'}`}>
+              <Text className={`text-[10px] font-black ${status ? 'text-white' : 'text-slate-900'}`}>
+                {status || `${discount}% OFF`}
               </Text>
-            </Pressable>
+            </View>
           )}
         </View>
+        <View className="px-3 pt-2 grow">
+          <Text numberOfLines={1} className="text-[11px] font-bold text-emerald-700 min-h-[16px]">{unit}</Text>
+          <Text numberOfLines={2} className="text-[15px] font-extrabold text-slate-900 tracking-tight leading-[19px] min-h-[38px] mt-1">{product.name}</Text>
+          {!!shop?.name && <Text numberOfLines={1} className="text-xs text-slate-500 mt-1">{shop.name}</Text>}
+          <View className="mt-auto py-2 flex-row flex-wrap items-center gap-1">
+            <Text className="text-[18px] font-black text-slate-900">₹{currentPrice}</Text>
+            {mrp > currentPrice && <Text className="text-xs text-slate-500 line-through">₹{mrp}</Text>}
+          </View>
+        </View>
+      </Pressable>
+      <View className="mx-2.5 mb-2.5">
+        {quantity > 0 ? (
+          <View className="flex-row items-center justify-between bg-emerald-800 rounded-xl">
+            <Pressable accessibilityRole="button" accessibilityLabel={'Decrease ' + product.name} onPress={onDecrement}
+              className="w-[36%] h-11 items-center justify-center"><Minus size={17} color="white" /></Pressable>
+            <Text className="text-white font-bold">{quantity}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={'Increase ' + product.name} onPress={onIncrement}
+              disabled={!!status} className="w-[36%] h-11 items-center justify-center">
+              <Plus size={17} color={status ? '#94a3b8' : 'white'} />
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable accessibilityRole="button" disabled={!!status} onPress={onAddClick || onClick}
+            className={`rounded-xl min-h-[44px] flex-row items-center justify-center gap-1 ${status ? 'bg-slate-100' : 'bg-emerald-700'}`}>
+            {!!onAddClick && !status && <Plus size={16} color="white" />}
+            <Text className={`text-[13px] font-extrabold ${status ? 'text-slate-600' : 'text-white'}`}>
+              {status || (onAddClick ? 'Add to cart' : 'View item')}
+            </Text>
+          </Pressable>
+        )}
       </View>
-    </Pressable>
+    </View>
   );
 });
 

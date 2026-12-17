@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { Plus, Search } from 'lucide-react';
+import DeliverySettings from '../../components/admin/DeliverySettings';
 import { adminPageNumber, adminShopPath, invalidateAdminWorkspace } from '../../utils/adminWorkspace';
 
 /* ─── Icons ─── */
@@ -30,6 +31,7 @@ const AdminShops = () => {
         return next;
     }, { replace: true });
 
+    const [deliveryShop, setDeliveryShop] = useState(null);
     const [editingShop, setEditingShop] = useState(null);
     const [editFormData, setEditFormData] = useState({
         name: '', address: '', category: '', udyamNumber: '', lat: '', lng: '', image: null, imagePreview: '',
@@ -272,6 +274,8 @@ const AdminShops = () => {
                                         <div className="text-[11px] font-medium text-slate-400 mt-1.5">Vendor: {shop.vendorId?.name || '—'}</div>
                                     </div>
                                     <div className="flex flex-col gap-2 shrink-0">
+                                        <button onClick={() => setDeliveryShop(shop)} aria-label={`Delivery settings for ${shop.name}`}
+                                            className="px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-bold text-emerald-800 hover:bg-emerald-100">Delivery</button>
                                         <button onClick={() => handleEditClick(shop)} className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 active:scale-95 transition-all">Edit</button>
                                         <Link to={adminShopPath(shop._id)} state={directoryState} className="px-3 py-1.5 bg-amber-400 border border-amber-400 rounded-lg text-xs font-bold text-amber-950 hover:bg-amber-500 active:scale-95 transition-all shadow-sm text-center">Catalogue</Link>
                                         <Link to={adminShopPath(shop._id, "orders")} state={directoryState} className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 text-center">Orders</Link>
@@ -287,6 +291,8 @@ const AdminShops = () => {
             </div>
 
             {pageCount > 1 && <nav aria-label="Shop pages" className="admin-pagination"><button className="admin-button" disabled={currentPage <= 1} onClick={() => updateFilters({ page: String(currentPage - 1) })}>Previous</button><span>{filteredShops.length} shops / Page {currentPage} of {pageCount}</span><button className="admin-button" disabled={currentPage >= pageCount} onClick={() => updateFilters({ page: String(currentPage + 1) })}>Next</button></nav>}
+
+            {deliveryShop && <DeliverySettings key={deliveryShop._id} shop={deliveryShop} onClose={() => setDeliveryShop(null)} />}
 
             {/* ─── EDIT SHOP MODAL ─── */}
             {editingShop && (

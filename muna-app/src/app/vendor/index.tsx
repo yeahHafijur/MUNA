@@ -49,7 +49,7 @@ export default function VendorHub() {
     const router = useRouter();
     const queryClient = useQueryClient();
 
-    const [isDeliveryModalOpen, setIsDeliveryModalOpen] = useState(false);
+    const [isMinimumOrderModalOpen, setIsMinimumOrderModalOpen] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
 
@@ -60,11 +60,8 @@ export default function VendorHub() {
         return () => subscription.remove();
     }, []);
     
-    // Delivery Rules Form
+    // Minimum Order Form
     const [minOrder, setMinOrder] = useState('');
-    const [minimumCharge, setMinimumCharge] = useState('');
-    const [chargePerKm, setChargePerKm] = useState('');
-    const [maxDeliveryRange, setMaxDeliveryRange] = useState('');
 
     const { data: shop, isLoading: isShopLoading } = useQuery({
         queryKey: ['my-shop'],
@@ -84,34 +81,28 @@ export default function VendorHub() {
         refetchInterval: appState === 'active' ? 30000 : false
     });
 
-    const handleOpenDeliveryModal = () => {
+    const handleOpenMinimumOrderModal = () => {
         if (shop) {
             setMinOrder(shop.deliverySettings?.minOrderAmount?.toString() || '0');
-            setMinimumCharge(shop.deliverySettings?.minimumCharge?.toString() || '0');
-            setChargePerKm(shop.deliverySettings?.chargePerKm?.toString() || '0');
-            setMaxDeliveryRange(shop.deliverySettings?.maxRange?.toString() || '5');
         }
-        setIsDeliveryModalOpen(true);
+        setIsMinimumOrderModalOpen(true);
     };
 
-    const handleSaveDeliveryRules = async () => {
+    const handleSaveMinimumOrder = async () => {
         if (!shop) return;
         setIsSaving(true);
         try {
             const body = {
                 deliverySettings: {
                     minOrderAmount: Number(minOrder),
-                    minimumCharge: Number(minimumCharge),
-                    chargePerKm: Number(chargePerKm),
-                    maxRange: Number(maxDeliveryRange)
                 }
             };
             const res = await api.put(`/api/shops/${shop._id}`, body);
             queryClient.setQueryData(['my-shop'], res.data);
-            Alert.alert("Success", "Delivery rules updated!");
-            setIsDeliveryModalOpen(false);
+            Alert.alert("Success", "Minimum order updated!");
+            setIsMinimumOrderModalOpen(false);
         } catch (error) {
-            Alert.alert("Error", "Failed to update rules.");
+            Alert.alert("Error", "Failed to update the minimum order.");
         } finally {
             setIsSaving(false);
         }
@@ -214,8 +205,8 @@ export default function VendorHub() {
                         />
                         <NavigationRow 
                             icon={<Settings size={20} color="#475569" />}
-                            title="Delivery Rules" subtitle={`Max ${shop.deliverySettings?.maxRange || 5}km • Min ₹${shop.deliverySettings?.minOrderAmount || 0}`}
-                            onPress={handleOpenDeliveryModal}
+                            title="Minimum Order" subtitle={`₹${shop.deliverySettings?.minOrderAmount || 0}`}
+                            onPress={handleOpenMinimumOrderModal}
                         />
                         <NavigationRow 
                             icon={<Bell size={20} color="#475569" />}
@@ -249,19 +240,19 @@ export default function VendorHub() {
                 </View>
             </ScrollView>
 
-            {/* Delivery Rules Modal */}
+            {/* Minimum Order Modal */}
             <Modal
-                visible={isDeliveryModalOpen}
+                visible={isMinimumOrderModalOpen}
                 transparent={true}
                 animationType="slide"
-                onRequestClose={() => setIsDeliveryModalOpen(false)}
+                onRequestClose={() => setIsMinimumOrderModalOpen(false)}
             >
                 <View className="flex-1 justify-end bg-slate-900/40">
                     <View className="bg-white rounded-t-[32px] p-6 pb-10 max-h-[85%]">
                         <View className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-6" />
                         <View className="flex-row items-center justify-between mb-8">
-                            <Text className="text-[20px] font-bold text-slate-900">Delivery Rules</Text>
-                            <TouchableOpacity onPress={() => setIsDeliveryModalOpen(false)} className="w-8 h-8 bg-slate-50 rounded-full items-center justify-center border border-slate-100">
+                            <Text className="text-[20px] font-bold text-slate-900">Minimum Order</Text>
+                            <TouchableOpacity onPress={() => setIsMinimumOrderModalOpen(false)} className="w-8 h-8 bg-slate-50 rounded-full items-center justify-center border border-slate-100">
                                 <Text className="text-slate-500 font-bold">✕</Text>
                             </TouchableOpacity>
                         </View>
@@ -277,44 +268,15 @@ export default function VendorHub() {
                                         className="bg-slate-50 p-4 rounded-xl text-[15px] font-semibold text-slate-900 border border-slate-200 focus:border-slate-400"
                                     />
                                 </View>
-                                <View className="flex-row gap-3">
-                                    <View className="flex-1">
-                                        <Text className="text-[12px] font-bold text-slate-500 uppercase tracking-wider mb-2 ml-1">Base Charge (₹)</Text>
-                                        <TextInput
-                                            keyboardType="numeric"
-                                            value={minimumCharge}
-                                            onChangeText={setMinimumCharge}
-                                            className="bg-slate-50 p-4 rounded-xl text-[15px] font-semibold text-slate-900 border border-slate-200 focus:border-slate-400"
-                                        />
-                                    </View>
-                                    <View className="flex-1">
-                                        <Text className="text-[12px] font-bold text-slate-500 uppercase tracking-wider mb-2 ml-1">Charge/KM (₹)</Text>
-                                        <TextInput
-                                            keyboardType="numeric"
-                                            value={chargePerKm}
-                                            onChangeText={setChargePerKm}
-                                            className="bg-slate-50 p-4 rounded-xl text-[15px] font-semibold text-slate-900 border border-slate-200 focus:border-slate-400"
-                                        />
-                                    </View>
-                                </View>
-                                <View>
-                                    <Text className="text-[12px] font-bold text-slate-500 uppercase tracking-wider mb-2 ml-1">Max Range (KM)</Text>
-                                    <TextInput
-                                        keyboardType="numeric"
-                                        value={maxDeliveryRange}
-                                        onChangeText={setMaxDeliveryRange}
-                                        className="bg-slate-50 p-4 rounded-xl text-[15px] font-semibold text-slate-900 border border-slate-200 focus:border-slate-400"
-                                    />
-                                </View>
                             </View>
                         </ScrollView>
 
                         <TouchableOpacity 
-                            onPress={handleSaveDeliveryRules}
+                            onPress={handleSaveMinimumOrder}
                             disabled={isSaving}
                             className={`bg-slate-900 p-4 rounded-xl items-center shadow-sm ${isSaving ? 'opacity-70' : ''}`}
                         >
-                            <Text className="text-[15px] font-bold text-white">{isSaving ? 'Saving...' : 'Save Rules'}</Text>
+                            <Text className="text-[15px] font-bold text-white">{isSaving ? 'Saving...' : 'Save minimum order'}</Text>
                         </TouchableOpacity>
                     </View>
                 </View>

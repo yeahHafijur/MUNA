@@ -114,7 +114,7 @@ const getAllShops = async (req, res) => {
 const getAllShopsForAdmin = async (req, res) => {
     try {
         const query = Shop.find({ archivedAt: null })
-            .select('name address image category isOpen isActive location rating udyamNumber vendorId autoSchedule')
+            .select('name address image category isOpen isActive location rating udyamNumber vendorId autoSchedule deliverySettings')
             .populate('vendorId', 'name email phone');
         const shops = await query.lean();
         res.status(200).json(shops);
@@ -216,6 +216,28 @@ const updateShop = async (req, res) => {
           message: "Only an admin can change shop approval or suspension",
         });
     }
+    const delivery = req.body.deliverySettings;
+    if (delivery !== undefined) {
+      if (!delivery || typeof delivery !== "object" || Array.isArray(delivery)) {
+        return res.status(400).json({ message: "Invalid delivery settings" });
+      }
+      const fields = ["minOrderAmount", "minimumCharge", "minimumDistance", "chargePerKm", "maxRange"];
+      for (const [key, value] of Object.entries(delivery)) {
+        if (!fields.includes(key)) {
+          return res.status(400).json({ message: "Unknown delivery setting" });
+        }
+        if (key !== "minOrderAmount" && req.user.role !== "super_admin") {
+          return res.status(403).json({ message: "Only super admins can change delivery range or charges" });
+        }
+        if (!Number.isFinite(value) || value < (key === "maxRange" ? 0.1 : 0) || value > 100000) {
+          return res.status(400).json({ message: "Invalid delivery setting: " + key });
+        }
+      }
+      // Update only submitted paths so a minimum-order change cannot overwrite admin rates.
+      for (const [key, value] of Object.entries(delivery)) {
+        shop.set("deliverySettings." + key, value);
+      }
+    }
     if (req.body.autoSchedule !== undefined) {
       if (!req.body.autoSchedule || typeof req.body.autoSchedule !== 'object' || Array.isArray(req.body.autoSchedule)) {
         return res.status(400).json({ message: 'Invalid opening schedule' });
@@ -304,12 +326,6 @@ const updateShop = async (req, res) => {
     }
     if (req.body.isOpen !== undefined) {
       shop.isOpen = req.body.isOpen;
-    }
-    if (req.body.deliverySettings !== undefined) {
-      shop.deliverySettings = {
-        ...(shop.deliverySettings.toObject?.() || shop.deliverySettings),
-        ...req.body.deliverySettings,
-      };
     }
     if (req.body.autoSchedule !== undefined) {
       shop.autoSchedule = {

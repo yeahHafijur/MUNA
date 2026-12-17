@@ -11,7 +11,7 @@ import ProductCard from '@/components/ProductCard';
 export default function WishlistScreen() {
     const router = useRouter();
     const { token } = useAuth();
-    const { addToCart } = useCart();
+    const { addToCart, cartItems, updateQuantity } = useCart();
 
     const { data: wishlistItems = [], isLoading } = useQuery({
         queryKey: ['wishlist'],
@@ -60,10 +60,15 @@ export default function WishlistScreen() {
                     contentContainerStyle={{ paddingBottom: 40 }}
                 >
                     <View className="flex-row flex-wrap justify-between gap-y-4">
-                        {wishlistItems.map((item: any) => (
-                            <View key={item._id} className="w-[48%] h-[260px]">
+                        {wishlistItems.map((item: any) => {
+                            const qty = cartItems.find(row => row.productId === item._id)?.quantity || 0;
+                            return (
+                            <View key={item._id} className="w-[48%]">
                                 <ProductCard 
                                     product={item}
+                                    quantity={qty}
+                                    onIncrement={() => updateQuantity(item._id, qty + 1)}
+                                    onDecrement={() => updateQuantity(item._id, qty - 1)}
                                     onClick={() => {
                                         const shopId = item.shopId?._id || item.shopId;
                                         router.push(`/product/${shopId}/${item._id}`);
@@ -71,7 +76,8 @@ export default function WishlistScreen() {
                                     onAddClick={() => addToCart(item, item.shopId?._id || item.shopId)}
                                 />
                             </View>
-                        ))}
+                            );
+                        })}
                     </View>
                 </ScrollView>
             )}

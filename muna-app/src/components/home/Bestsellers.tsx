@@ -43,7 +43,7 @@ interface BestsellersProps {
             const shopId = prod.shopId?._id || prod.shopId || prod.shop;
             
             return (
-              <View key={prod._id} className="w-[140px] sm:w-[160px]">
+              <View key={prod._id} className="w-[164px] sm:w-[184px]">
                 <ProductCard
                   product={prod}
                   quantity={quantity}

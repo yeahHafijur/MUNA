@@ -1,8 +1,9 @@
+import ShopCard from '@/components/ShopCard';
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert, FlatList } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { Search as SearchIcon, ArrowLeft, Store, Clock } from 'lucide-react-native';
+import { Search as SearchIcon, ArrowLeft } from 'lucide-react-native';
 import { useCart } from '@/context/CartContext';
 import api from '@/api/api';
 import ProductCard from '@/components/ProductCard';
@@ -143,25 +144,7 @@ export default function SearchScreen() {
                         <View>
                             <Text className="text-[15px] font-black text-slate-900 mb-3">Stores</Text>
                             <View className="gap-3">
-                                {searchResults.shops.map((shop: any) => (
-                                    <TouchableOpacity
-                                        key={shop._id}
-                                        onPress={() => router.push(`/shop/${shop._id}`)}
-                                        className="bg-white p-3 rounded-xl border border-slate-100 flex-row items-center shadow-sm"
-                                    >
-                                        <View className="w-12 h-12 bg-amber-50 rounded-lg items-center justify-center mr-3">
-                                            <Store size={24} color="#d97706" />
-                                        </View>
-                                        <View className="flex-1">
-                                            <Text className="text-[15px] font-bold text-slate-900">{shop.name}</Text>
-                                            <Text className="text-[12px] text-slate-500">{shop.category || 'Grocery'}</Text>
-                                        </View>
-                                        <View className="bg-slate-50 px-2 py-1 rounded flex-row items-center">
-                                            <Clock size={12} color="#64748b" />
-                                            <Text className="text-[10px] font-bold text-slate-600 ml-1">15 min</Text>
-                                        </View>
-                                    </TouchableOpacity>
-                                ))}
+                                {searchResults.shops.map((shop: any) => <ShopCard shop={shop} key={shop._id} />)}
                             </View>
                         </View>
                     )}

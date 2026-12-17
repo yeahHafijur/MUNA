@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { optimizeImage } from '../utils/imageUtils';
+import ProductCard from '../components/ProductCard';
 import PageHeader from '../components/ui/PageHeader';
 import { toast } from 'react-toastify';
 
@@ -121,14 +121,13 @@ const Wishlist = () => {
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                         {wishlist.map(product => {
                             const qty = cartQty(product._id);
-                            const isOut = product.inStock === false || product.shopIsOpen === false;
                             const shopId = getShopId(product);
                             return (
-                                <div
-                                    key={product._id}
+                                <ProductCard key={product._id} product={product} quantity={qty}
                                     onClick={() => shopId && navigate(`/shop/${shopId}/product/${product._id}`)}
-                                    className="bg-white rounded-2xl p-2.5 shadow-card border border-slate-100 flex flex-col cursor-pointer active:scale-[0.98] transition-all relative overflow-hidden group h-full"
-                                >
+                                    onAddClick={(event) => handleAdd(event, product)}
+                                    onIncrement={() => updateQuantity(product._id, qty + 1)}
+                                    onDecrement={() => updateQuantity(product._id, qty - 1)}>
                                     {/* Heart — remove from wishlist */}
                                     <button
                                         onClick={(e) => handleRemove(product._id, e)}
@@ -139,61 +138,7 @@ const Wishlist = () => {
                                         <IconHeart filled />
                                     </button>
 
-                                    {/* Image */}
-                                    <div className="w-full aspect-square rounded-xl bg-[#F8F9FA] mb-2 p-3 flex flex-col relative overflow-hidden">
-                                        {product.image ? (
-                                            <img
-                                                src={optimizeImage(product.image, 300)}
-                                                alt={product.name}
-                                                className="w-full h-full object-contain mix-blend-multiply drop-shadow-sm"
-                                            />
-                                        ) : (
-                                            <div className="w-full h-full flex items-center justify-center text-slate-200">
-                                                <svg fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-12 h-12"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" /></svg>
-                                            </div>
-                                        )}
-                                        {isOut && (
-                                            <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] flex items-center justify-center z-10">
-                                                <span className="bg-slate-800 text-white text-[9px] font-black px-2 py-1 rounded shadow-sm uppercase tracking-wider">
-                                                    {product.shopIsOpen === false ? 'Shop Closed' : 'Out of Stock'}
-                                                </span>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Info */}
-                                    <h4 className="text-[13px] font-bold text-slate-900 line-clamp-2 leading-tight mb-1 tracking-tight min-h-[30px]">
-                                        {product.name} {product.quantity && <span className="text-slate-500 text-[12px]">({product.quantity})</span>}
-                                    </h4>
-                                    <span className="text-[11px] font-medium text-slate-500 mb-2 truncate">
-                                        {typeof product.shopId === 'object' && product.shopId?.name ? `By ${product.shopId.name}` : (product.category?.name || product.category || '')}
-                                    </span>
-
-                                    {/* Price + Add */}
-                                    <div className="mt-auto flex items-end justify-between pt-1">
-                                        <div className="flex flex-col">
-                                            <span className="text-[14px] font-black text-slate-900 leading-none">₹{product.price || 0}</span>
-                                        </div>
-                                        {qty > 0 ? (
-                                            <div className="flex items-center justify-between bg-success-700 text-white rounded-lg h-8 w-[72px] px-1 shadow-sm">
-                                                <button onClick={(e) => { e.stopPropagation(); updateQuantity(product._id, qty - 1); }} className="w-7 h-full flex items-center justify-center text-lg font-bold active:scale-90">−</button>
-                                                <span className="text-[13px] font-bold">{qty}</span>
-                                                <button onClick={(e) => { e.stopPropagation(); updateQuantity(product._id, qty + 1); }} className="w-7 h-full flex items-center justify-center text-lg font-bold active:scale-90">+</button>
-                                            </div>
-                                        ) : (
-                                            <button
-                                                onClick={(e) => handleAdd(e, product)}
-                                                disabled={isOut}
-                                                className={`h-8 px-4 rounded-lg border font-black text-[12px] flex items-center justify-center transition-all
-                                                    ${isOut
-                                                        ? 'border-slate-200 text-slate-300 bg-slate-50'
-                                                        : 'border-success-600 text-success-700 bg-success-50/50 hover:bg-success-100 active:scale-95 shadow-sm'}`}
-                                            >
-                                                ADD
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
+                                </ProductCard>
                             );
                         })}
                     </div>

@@ -1,10 +1,11 @@
+import { ShopStatus } from '@/components/ShopCard';
 // @ts-nocheck
 import React, { useState, useMemo, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Alert, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Search as SearchIcon, MapPin, Clock, Star, ShoppingCart, X } from 'lucide-react-native';
+import { ArrowLeft, Search as SearchIcon, ShoppingCart, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { 
     useSharedValue, 
@@ -64,7 +65,7 @@ const ShopSkeleton = () => (
 );
 
 export default function ShopDetailScreen() {
-    const { id } = useLocalSearchParams();
+    const { id } = useLocalSearchParams<{ id: string }>();
     const router = useRouter();
     const { addToCart, overrideAndReplaceCart, cartItems, getTotal, updateQuantity } = useCart();
 
@@ -89,7 +90,12 @@ export default function ShopDetailScreen() {
             return res.data;
         },
     });
-    const products = Array.isArray(productsData) ? productsData : [];
+    const products = useMemo(() => {
+        if (!Array.isArray(productsData)) return [];
+        return shop?.isOpen === false
+            ? productsData.map(product => ({ ...product, shopIsOpen: false }))
+            : productsData;
+    }, [productsData, shop?.isOpen]);
 
     const { data: categoriesData = [], isLoading: categoriesLoading } = useQuery({
         queryKey: ['categories', id],
@@ -228,26 +234,12 @@ export default function ShopDetailScreen() {
                                         <Text className="text-6xl">🏪</Text>
                                     </View>
                                 )}
-                                <LinearGradient colors={['transparent', 'rgba(15, 23, 42, 0.95)']} className="absolute inset-x-0 bottom-0 h-40" />
-                                
-                                <View className="absolute bottom-4 left-4 right-4">
-                                    <Text className="text-3xl font-black text-white mb-2" numberOfLines={1}>{shop.name}</Text>
-                                    <View className="flex-row items-center gap-3">
-                                        <View className="flex-row items-center gap-1 bg-black/40 px-2 py-1 rounded-full">
-                                            <Star size={12} color="#fbbf24" fill="#fbbf24" />
-                                            <Text className="text-white text-[11px] font-bold">{shop.rating || '4.5'}</Text>
-                                        </View>
-                                        <View className="flex-row items-center gap-1 bg-black/40 px-2 py-1 rounded-full">
-                                            <Clock size={12} color="#fff" />
-                                            <Text className="text-white text-[11px] font-bold">15 min</Text>
-                                        </View>
-                                        <View className="flex-row items-center gap-1 bg-black/40 px-2 py-1 rounded-full">
-                                            <MapPin size={12} color="#fff" />
-                                            <Text className="text-white text-[11px] font-bold">{shop.distance ? shop.distance.toFixed(1) + 'km' : 'Nearby'}</Text>
-                                        </View>
-                                    </View>
-                                </View>
                             </Animated.View>
+                            <View className="bg-amber-50 px-5 py-4 rounded-t-[24px] -mt-6">
+                                <ShopStatus shop={shop} />
+                                <Text className="text-2xl font-black tracking-tight text-slate-900 mt-1" numberOfLines={2}>{shop.name}</Text>
+                                {!!shop.address && <Text className="text-sm text-slate-600 mt-1" numberOfLines={2}>{shop.address}</Text>}
+                            </View>
                         </>
                     )}
                 </View>

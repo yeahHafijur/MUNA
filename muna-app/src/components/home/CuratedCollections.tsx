@@ -90,7 +90,7 @@ export default function CuratedCollections({ featuredProducts }: CuratedCollecti
                         const shopId = prod.shopId?._id || prod.shopId;
                         
                         return (
-                            <View key={prod._id} className="w-[140px]">
+                            <View key={prod._id} className="w-[164px]">
                                 <ProductCard 
                                     product={prod}
                                     quantity={quantity}

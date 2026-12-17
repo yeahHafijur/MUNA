@@ -44,7 +44,12 @@ const ShopDetail = () => {
         queryFn: () => fetch(`/api/products/${id}`, { credentials: 'include' }).then(r => r.json()),
     });
     // Ensure products is an array
-    const products = useMemo(() => Array.isArray(productsData) ? productsData : [], [productsData]);
+    const products = useMemo(() => {
+        if (!Array.isArray(productsData)) return [];
+        return shop?.isOpen === false
+            ? productsData.map(product => ({ ...product, shopIsOpen: false }))
+            : productsData;
+    }, [productsData, shop?.isOpen]);
 
     const { data: categoriesData = [], isLoading: categoriesLoading } = useQuery({
         queryKey: ['categories', id],

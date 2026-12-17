@@ -36,6 +36,7 @@ export interface Product {
   _id: string;
   name: string;
   price: number;
+  mrp?: number;
   quantity?: string; // e.g. "1 Kg"
   image?: string;
   inStock: boolean;

@@ -1,7 +1,7 @@
+import ShopCard from '@/components/ShopCard';
 import React, { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Image } from 'expo-image';
-import { Clock3, MapPin, MapPinOff, Star, X } from 'lucide-react-native';
+import { MapPinOff, X } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
 interface StoreListingProps {
@@ -87,89 +87,7 @@ const StoreListing: React.FC<StoreListingProps> = ({
             </Pressable>
           </View>
         ) : (
-          displayShops.map((shop) => {
-            const distVal = shop.distance !== Infinity ? shop.distance : null;
-            const isFast = distVal !== null && distVal < 2;
-            const distText =
-              distVal !== null
-                ? distVal < 1
-                  ? `${(distVal * 1000).toFixed(0)}m`
-                  : `${distVal.toFixed(1)} km`
-                : null;
-            const deliveryTime = isFast ? '15 min' : '25-30 min';
-
-            return (
-              <Pressable
-                key={shop._id}
-                onPress={() => router.push(`/shop/${shop._id}`)}
-                className={`flex-col rounded-[22px] bg-white border border-slate-100/80 overflow-hidden shadow-sm ${
-                  !shop.isOpen ? 'opacity-60' : ''
-                }`}>
-                {/* Shop Image - Full Width */}
-                <View className="w-full aspect-[21/9] sm:aspect-[3/1] relative overflow-hidden bg-slate-100">
-                  {shop.image ? (
-                    <Image
-                      source={{ uri: shop.image }}
-                      style={{ width: '100%', height: '100%' }}
-                      contentFit="cover"
-                      transition={300}
-                    />
-                  ) : (
-                    <View className="w-full h-full items-center justify-center bg-amber-50">
-                      <Text className="text-4xl">🏪</Text>
-                    </View>
-                  )}
-
-                  {/* Closed overlay */}
-                  {!shop.isOpen && (
-                    <View className="absolute inset-0 bg-white/70 items-center justify-center z-10">
-                      <Text className="bg-slate-900 text-white text-[10px] font-black px-3 py-1 rounded-full tracking-wider uppercase shadow-lg">
-                        CLOSED
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                {/* Shop Info - Below Image */}
-                <View className="p-4 relative">
-                  <View className="flex-row items-start justify-between gap-2">
-                    <View className="flex-1">
-                      <Text
-                        className="text-[16px] font-extrabold text-slate-900 leading-tight"
-                        numberOfLines={1}>
-                        {shop.name}
-                      </Text>
-                      <Text className="text-[12px] font-semibold text-slate-500 mt-1" numberOfLines={1}>
-                        {typeof shop.category === 'object' ? (shop.category?.name || 'Grocery') : (shop.category || 'Kirana & Grocery')}
-                      </Text>
-                    </View>
-                    <View className="flex-col items-end shrink-0">
-                      <View className="flex-row items-center gap-1 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-100/50">
-                        <Star size={10} color="#047857" fill="#047857" />
-                        <Text className="text-[12px] font-black text-emerald-700">
-                          {shop.rating || '4.5'}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Bottom row: Distance + Delivery */}
-                  <View className="flex-row items-center gap-4 mt-3 pt-3 border-t border-slate-100/80">
-                    <View className="flex-row items-center gap-1.5">
-                      <Clock3 size={12} color="#64748b" />
-                      <Text className="text-[11px] font-bold text-slate-500">{deliveryTime}</Text>
-                    </View>
-                    {distText && (
-                      <View className="flex-row items-center gap-1.5">
-                        <MapPin size={12} color="#64748b" />
-                        <Text className="text-[11px] font-bold text-slate-500">{distText}</Text>
-                      </View>
-                    )}
-                  </View>
-                </View>
-              </Pressable>
-            );
-          })
+          displayShops.map(shop => <ShopCard shop={shop} key={shop._id} />)
         )}
       </View>
 

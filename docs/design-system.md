@@ -2,6 +2,8 @@
 
 ## Current Decision
 
+On 2026-12-17 the user authorized new product cards and shop displays while retaining the amber and emerald palette. This overrides the earlier layout restriction for those customer surfaces.
+
 On 2026-12-02 the user asked to restore the original MUNA design and focus only on security and performance. The experimental green and bold-retail redesigns are withdrawn.
 
 Preserve the original amber/emerald palette, typography, logo, homepage composition, bottom navigation, checkout layout and merchant/admin screens. Do not introduce a replacement visual identity without a new explicit request.

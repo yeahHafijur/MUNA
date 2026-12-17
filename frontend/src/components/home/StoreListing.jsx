@@ -1,7 +1,6 @@
 import { memo } from 'react';
 import { Link } from 'react-router-dom';
-import { optimizeImage } from '../../utils/imageUtils';
-import { IcoTimer, IcoStar } from './HomeIcons';
+import ShopCard from '../ShopCard';
 
 const StoreListing = ({ sortedShops, loading, error, onRetry, activeCategory, setActiveCategory, limit, showViewAll }) => {
     const displayShops = limit ? sortedShops.slice(0, limit) : sortedShops;
@@ -69,79 +68,9 @@ const StoreListing = ({ sortedShops, loading, error, onRetry, activeCategory, se
                         </Link>
                     </div>
                 ) : (
-                    displayShops.map((shop) => {
-                        const distVal = shop.distance !== Infinity ? shop.distance : null;
-                        const isFast = distVal !== null && distVal < 2;
-                        const distText = distVal !== null ? (distVal < 1 ? `${(distVal * 1000).toFixed(0)}m` : `${distVal.toFixed(1)} km`) : null;
-                        const deliveryTime = isFast ? '15 min' : '25-30 min';
-
-                        return (
-                            <Link
-                                to={`/shop/${shop._id}`}
-                                key={shop._id}
-                                className={`group flex flex-col rounded-[22px] bg-white border border-slate-100/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.1)] active:scale-[0.985] transition-all duration-200 overflow-hidden ${!shop.isOpen ? 'opacity-60' : ''}`}
-                            >
-                                {/* Shop Image - Full Width */}
-                                <div className="w-full aspect-[21/9] sm:aspect-[3/1] relative overflow-hidden bg-slate-100">
-                                    {shop.image ? (
-                                        <img 
-                                            src={optimizeImage(shop.image, 600)} 
-                                            alt={shop.name} 
-                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
-                                        />
-                                    ) : (
-                                        <div className="w-full h-full flex items-center justify-center bg-slate-50 text-slate-300">
-                                            <svg fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-10 h-10">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A2.993 2.993 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72m-13.5 8.65h3.75a.75.75 0 00.75-.75V13.5a.75.75 0 00-.75-.75H6.75a.75.75 0 00-.75.75v3.75c0 .415.336.75.75.75z" />
-                                            </svg>
-                                        </div>
-                                    )}
-
-                                    {/* Closed overlay */}
-                                    {!shop.isOpen && (
-                                        <div className="absolute inset-0 bg-white/70 backdrop-blur-[2px] flex items-center justify-center z-10">
-                                            <span className="bg-slate-900 text-white text-[10px] font-black px-3 py-1 rounded-full tracking-wider uppercase shadow-lg">CLOSED</span>
-                                        </div>
-                                    )}
-
-                                    {/* Gradient overlay for premium feel */}
-                                    <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/20 to-transparent pointer-events-none" />
-                                </div>
-
-                                {/* Shop Info - Below Image */}
-                                <div className="p-4 relative">
-                                    <div className="flex items-start justify-between gap-2">
-                                        <div className="flex-1 min-w-0">
-                                            <h4 className="text-[16px] font-extrabold text-slate-900 leading-tight line-clamp-1">{shop.name}</h4>
-                                            <p className="text-[12px] font-semibold text-slate-500 mt-1 truncate">{shop.category || 'Kirana & Grocery'}</p>
-                                        </div>
-                                        <div className="flex flex-col items-end shrink-0">
-                                            <div className="flex items-center gap-1 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-100/50">
-                                                <IcoStar />
-                                                <span className="text-[12px] font-black text-emerald-700">{shop.rating || '4.5'}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Bottom row: Distance + Delivery */}
-                                    <div className="flex items-center gap-4 mt-3 pt-3 border-t border-slate-100/80">
-                                        {shop.isOpen && (
-                                            <div className={`flex items-center gap-1 text-[11.5px] font-bold ${isFast ? 'text-emerald-600' : 'text-slate-500'}`}>
-                                                <IcoTimer />
-                                                <span>{deliveryTime}</span>
-                                            </div>
-                                        )}
-                                        {distText && (
-                                            <div className="flex items-center gap-1 text-[11.5px] font-semibold text-slate-400">
-                                                <span>📍</span>
-                                                <span>{distText} away</span>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            </Link>
-                        );
-                    })
+                    <div className="mc-stores">
+                        {displayShops.map(shop => <ShopCard shop={shop} key={shop._id} />)}
+                    </div>
                 )}
             </div>
 

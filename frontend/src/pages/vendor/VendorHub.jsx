@@ -123,7 +123,7 @@ export default function VendorHub() {
           <Link to="/vendor/settings">
             <span>
               <Settings size={18} />
-              Delivery rules · {shop.deliverySettings?.maxRange ?? 5} km
+              Minimum order · ₹{shop.deliverySettings?.minOrderAmount ?? 0}
             </span>
             <ArrowRight size={17} />
           </Link>

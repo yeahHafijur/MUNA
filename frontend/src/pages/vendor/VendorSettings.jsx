@@ -18,13 +18,7 @@ export default function VendorSettings() {
 function SettingsForm({ shop }) {
   const client = useQueryClient();
   const { user } = useAuth();
-  const [delivery, setDelivery] = useState({
-    minOrderAmount: shop.deliverySettings?.minOrderAmount ?? 0,
-    minimumCharge: shop.deliverySettings?.minimumCharge ?? 0,
-    minimumDistance: shop.deliverySettings?.minimumDistance ?? 1,
-    chargePerKm: shop.deliverySettings?.chargePerKm ?? 0,
-    maxRange: shop.deliverySettings?.maxRange ?? 5,
-  });
+  const [minOrder, setMinOrder] = useState(shop.deliverySettings?.minOrderAmount ?? 0);
   const [schedule, setSchedule] = useState({
     enabled: shop.autoSchedule?.enabled ?? false,
     openTime: shop.autoSchedule?.openTime || "09:00",
@@ -53,12 +47,7 @@ function SettingsForm({ shop }) {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          deliverySettings: Object.fromEntries(
-            Object.entries(delivery).map(([key, value]) => [
-              key,
-              Number(value),
-            ]),
-          ),
+          deliverySettings: { minOrderAmount: Number(minOrder) },
           autoSchedule: schedule,
         }),
       });
@@ -99,36 +88,12 @@ function SettingsForm({ shop }) {
     <div className="vendor-settings-form">
       <form onSubmit={save}>
         <section className="vendor-section">
-          <h2>Delivery rules</h2>
-          <div className="vendor-form-row">
-            {[
-              ["minOrderAmount", "Minimum order amount (INR)", 0, ".01"],
-              ["minimumCharge", "Base delivery charge (INR)", 0, ".01"],
-              [
-                "minimumDistance",
-                "Distance covered by base charge (km)",
-                0,
-                ".1",
-              ],
-              ["chargePerKm", "Additional charge per km (INR)", 0, ".01"],
-              ["maxRange", "Maximum delivery radius (km)", ".1", ".1"],
-            ].map(([key, label, min, step]) => (
-              <label className="vendor-field" key={key}>
-                {label}
-                <input
-                  type="number"
-                  required
-                  min={min}
-                  step={step}
-                  max={100000}
-                  value={delivery[key]}
-                  onChange={(event) =>
-                    setDelivery({ ...delivery, [key]: event.target.value })
-                  }
-                />
-              </label>
-            ))}
-          </div>
+          <h2>Minimum order</h2>
+          <label className="vendor-field">
+            Minimum order amount (INR)
+            <input type="number" required min="0" max="100000" step="0.01"
+              value={minOrder} onChange={(event) => setMinOrder(event.target.value)} />
+          </label>
         </section>
         <section className="vendor-section">
           <div className="vendor-section-heading">

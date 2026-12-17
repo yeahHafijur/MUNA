@@ -17,7 +17,7 @@ Requested on 2026-12-03, with a plan before implementation. Organize the web ven
 | `/vendor/orders`   | Active queue and completed/cancelled history             |
 | `/vendor/catalog`  | Products, availability, moderation status and categories |
 | `/vendor/import`   | One approved-Godown single/bulk selection flow           |
-| `/vendor/settings` | Delivery rules, schedule and notification connection     |
+| `/vendor/settings` | Minimum order, schedule and notification connection     |
 
 `/vendor/menu`, `/vendor/godown`, `/vendor-dashboard` and `/vendor-godown` are compatibility redirects, not separate screens. Unknown `/vendor/*` paths return to the overview. The unused live-order-count hook and the old single-import Godown page are removed. The shared multi-import modal remains for the existing admin catalogue, not as another vendor flow.
 
@@ -30,7 +30,7 @@ Requested on 2026-12-03, with a plan before implementation. Organize the web ven
 - Incoming order sound is opt-in and scoped to the open workspace. It uses the shared pending count rather than downloading another order list. Foreground push updates invalidate the same summary/order queries. This is not a substitute for hosted FCM or native background alerts.
 - Catalogue search, stock/moderation/category filters and pagination are server-side. Category counts cover the whole shop catalogue, including string/ObjectId legacy references and global categories. Product/category edits invalidate summaries and related storefront/admin resources.
 - Main-photo cropping and up to four gallery uploads are retained. Object-URL leaks are avoided. Global categories are read-only for vendors; custom categories can be edited, deleted when unassigned, and reordered. Custom renames transactionally preserve legacy name-based product assignments.
-- Delivery rules and opening schedules have a dedicated home. Scheduled opening status is calculated when saved and kept consistent with the existing cron; manual toggling is disabled while automatic scheduling is enabled. Platform suspension cannot be changed by the vendor.
+- Vendors manage the minimum order amount and opening schedule. Only super admins can change delivery range and fees in Shops → Delivery. Scheduled opening status is calculated when saved and kept consistent with the existing cron; manual toggling is disabled while automatic scheduling is enabled. Platform suspension cannot be changed by the vendor.
 
 ## API And Safety
 

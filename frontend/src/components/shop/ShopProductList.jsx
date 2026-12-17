@@ -1,4 +1,3 @@
-import React from 'react';
 import ProductCard from '../ProductCard';
 
 const ShopProductList = ({ filteredProducts, searchQuery, selectedCategory, cartItems, id, navigate, handleAddClick, updateQuantity }) => {
@@ -45,8 +44,6 @@ const ShopProductList = ({ filteredProducts, searchQuery, selectedCategory, cart
                                         e.stopPropagation();
                                         updateQuantity(product._id, inCart.quantity - 1);
                                     }}
-                                    discount="15%"
-                                    deliveryTime="10 MINS"
                                 />
                             </div>
                         );

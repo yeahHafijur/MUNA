@@ -474,6 +474,38 @@ describe("Connected vendor workspace", { concurrency: false }, () => {
     assert.equal((await ItemCategory.findById(category.id)).name, 'Dairy');
     assert.equal((await Product.findById(legacy.id)).category, 'Dairy');
   });
+  it("reserves per-shop delivery fees and range for super admins", async () => {
+    const admin = await User.create({
+      name: "Admin", email: "admin@example.invalid", phone: "9000000004", role: "super_admin",
+    });
+    const path = "/api/shops/" + shop.id;
+    const rates = { maxRange: 8, minimumCharge: 15, minimumDistance: 2, chargePerKm: 4.5 };
+    for (const [key, value] of Object.entries(rates)) {
+      const denied = await request(vendor, path, "PUT", {
+        deliverySettings: { minOrderAmount: 80, [key]: value },
+      });
+      assert.equal(denied.status, 403);
+    }
+    assert.equal((await Shop.findById(shop.id)).deliverySettings.minOrderAmount, 0);
+    for (const invalid of [null, [], { maxRange: 0 }, { minimumCharge: -1 },
+      { minimumDistance: null }, { chargePerKm: "abc" }, { unknown: 1 }]) {
+      assert.equal((await request(admin, path, "PUT", { deliverySettings: invalid })).status, 400);
+    }
+    assert.equal((await request(admin, path, "PUT", { deliverySettings: rates })).status, 200);
+    assert.equal((await request(vendor, path, "PUT", {
+      deliverySettings: { minOrderAmount: 125 },
+    })).status, 200);
+    const directory = await request(admin, "/api/shops/admin/all");
+    assert.equal(directory.status, 200);
+    const saved = directory.body.find(row => row._id === shop.id).deliverySettings;
+    assert.deepEqual(saved, { ...rates, minOrderAmount: 125 });
+    assert.equal(directory.body.find(row => row._id === otherShop.id).deliverySettings.maxRange, 5);
+    assert.equal((await request(admin, path, "PUT", { deliverySettings: { minimumCharge: 0 } })).status, 200);
+    const updated = await Shop.findById(shop.id);
+    assert.equal(updated.deliverySettings.maxRange, 8);
+    assert.equal(updated.deliverySettings.minOrderAmount, 125);
+    assert.equal(updated.deliverySettings.minimumCharge, 0);
+  });
   it("validates opening schedules and delivery rules without changing platform suspension", async () => {
     for (const schedule of [
       { enabled: true, openTime: "25:00" },
@@ -495,7 +527,7 @@ describe("Connected vendor workspace", { concurrency: false }, () => {
           deliverySettings: { maxRange: -1 },
         })
       ).status,
-      400,
+      403,
     );
     assert.equal(
       (

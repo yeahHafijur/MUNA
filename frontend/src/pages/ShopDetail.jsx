@@ -1,3 +1,4 @@
+import { useCatalogue } from '../hooks/useCatalogue';
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useNavigate, Link } from 'react-router-dom';
@@ -39,17 +40,8 @@ const ShopDetail = () => {
         queryFn: () => fetch(`/api/shops/${id}`, { credentials: 'include' }).then(r => r.json()),
     });
 
-    const { data: productsData = [], isLoading: productsLoading } = useQuery({
-        queryKey: ['products', id],
-        queryFn: () => fetch(`/api/products/${id}`, { credentials: 'include' }).then(r => r.json()),
-    });
-    // Ensure products is an array
-    const products = useMemo(() => {
-        if (!Array.isArray(productsData)) return [];
-        return shop?.isOpen === false
-            ? productsData.map(product => ({ ...product, shopIsOpen: false }))
-            : productsData;
-    }, [productsData, shop?.isOpen]);
+    const catalogue = useCatalogue(id, selectedCategory, searchQuery, shop?.isOpen === false);
+    const { products, counts, total } = catalogue;
 
     const { data: categoriesData = [], isLoading: categoriesLoading } = useQuery({
         queryKey: ['categories', id],
@@ -58,47 +50,15 @@ const ShopDetail = () => {
     // Ensure categoriesList is an array
     const categoriesList = useMemo(() => Array.isArray(categoriesData) ? categoriesData : [], [categoriesData]);
 
-    const loading = shopLoading || productsLoading || categoriesLoading;
-
-    /* ── Categories ── */
-    // Still support legacy string categories fallback
-    const categories = useMemo(() => {
-        const prodCatNames = new Set(products.map(p => {
-            if (!p.category) return 'General';
-            return typeof p.category === 'object' ? (p.category.name || 'General') : p.category;
-        }));
-
-        // Merge API categories with any legacy ones found in products
-        categoriesList.forEach(c => prodCatNames.add(c.name));
-        return Array.from(prodCatNames).sort();
-    }, [products, categoriesList]);
+    const loading = shopLoading || catalogue.initialLoading || categoriesLoading;
+    const categories = useMemo(() => Array.from(new Set([
+        ...Object.keys(counts), ...categoriesList.map(category => category.name),
+    ])).sort(), [counts, categoriesList]);
 
     const getCatImage = (catName) => {
         const cat = categoriesList.find(c => c.name === catName);
         return cat ? cat.image : null;
     };
-
-    /* ── Filtered products ── */
-    const filteredProducts = useMemo(() => {
-        return products.filter(p => {
-            // Category filter
-            const pCatName = typeof p.category === 'object' ? (p.category?.name || 'General') : (p.category || 'General');
-            if (selectedCategory && selectedCategory !== 'All' && pCatName !== selectedCategory) return false;
-
-            // Search filter
-            if (searchQuery) {
-                const query = searchQuery.toLowerCase();
-                const nameMatch = p.name.toLowerCase().includes(query);
-                const catMatch = pCatName.toLowerCase().includes(query);
-                if (!nameMatch && !catMatch) return false;
-            }
-
-            return true;
-        }).sort((a, b) => {
-            if (a.inStock === b.inStock) return 0;
-            return a.inStock ? -1 : 1;
-        });
-    }, [products, selectedCategory, searchQuery]);
 
     /* ── Show product view? ── */
     const showProducts = selectedCategory !== null || !!searchQuery;
@@ -182,7 +142,7 @@ const ShopDetail = () => {
                                         className={`sd-chip ${selectedCategory === 'All' ? 'sd-chip--active' : ''}`}
                                         onClick={() => setSelectedCategory('All')}
                                     >
-                                        All <span className="sd-chip-count">({products.length})</span>
+                                        All <span className="sd-chip-count">({total})</span>
                                     </button>
                                     {categories.map((cat) => {
                                         const customImg = getCatImage(cat);
@@ -199,10 +159,7 @@ const ShopDetail = () => {
                                                 )}
                                                 {cat}
                                                 <span className="sd-chip-count">
-                                                    ({products.filter(p => {
-                                                        const pCatName = typeof p.category === 'object' ? (p.category?.name || 'General') : (p.category || 'General');
-                                                        return pCatName === cat;
-                                                    }).length})
+                                                    ({counts[cat] ?? 0})
                                                 </span>
                                             </button>
                                         );
@@ -211,7 +168,14 @@ const ShopDetail = () => {
                             </div>
                         )}
 
-                        {products.length === 0 ? (
+                        {catalogue.failed ? (
+                            <div className="sd-empty" role="alert">
+                                <p>Could not load products.</p>
+                                <button className="btn-primary btn-md" onClick={catalogue.retry}>Try again</button>
+                            </div>
+                        ) : catalogue.waiting ? (
+                            <p role="status" className="p-5 text-center">Loading products…</p>
+                        ) : total === 0 ? (
                             /* ── No products ── */
                             <div className="sd-empty">
                                 <div className="sd-empty-emoji w-16 h-16 flex items-center justify-center mx-auto text-slate-300">
@@ -224,14 +188,15 @@ const ShopDetail = () => {
                             /* ═══════ VIEW 1: CATEGORY CARDS ═══════ */
                             <ShopCategoriesCards 
                                 categories={categories} 
-                                products={products} 
+                                counts={counts} total={total}
                                 getCatImage={getCatImage} 
                                 setSelectedCategory={setSelectedCategory} 
                             />
                         ) : (
                             /* ═══════ VIEW 2: PRODUCT GRID ═══════ */
                             <ShopProductList 
-                                filteredProducts={filteredProducts}
+                                filteredProducts={products}
+                                catalogue={catalogue}
                                 searchQuery={searchQuery}
                                 selectedCategory={selectedCategory}
                                 cartItems={cartItems}

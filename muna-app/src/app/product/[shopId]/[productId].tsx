@@ -146,11 +146,11 @@ export default function ProductDetailScreen() {
         },
     });
 
-    const { data: allShopProducts = [] } = useQuery({
-        queryKey: ['products', shopId],
-        queryFn: async () => {
-            const res = await api.get(`/api/products/${shopId}`);
-            return res.data;
+    const { data: relatedItems = [] } = useQuery({
+        queryKey: ['products', shopId, 'related', productId],
+        queryFn: async ({ signal }) => {
+            const res = await api.get(`/api/products/${shopId}?paginated=true&limit=8&exclude=${productId}`, { signal });
+            return Array.isArray(res.data) ? res.data : res.data.items;
         },
     });
 
@@ -177,8 +177,8 @@ export default function ProductDetailScreen() {
     const imageUrl = getImageUrl(product.image);
     const shopImageUrl = shop?.image ? getImageUrl(shop.image) : null;
 
-    const similarProducts = Array.isArray(allShopProducts)
-        ? allShopProducts.filter(p => p._id !== product._id).slice(0, 8)
+    const similarProducts = Array.isArray(relatedItems)
+        ? relatedItems.filter(p => p._id !== product._id).slice(0, 8)
         : [];
 
     return (

@@ -83,7 +83,7 @@ export default function Search() {
                 setParams(updateParams(params, { q: draft.trim() }), {
                     replace: true,
                 }),
-            350,
+            180,
         );
         return () => clearTimeout(timer);
     }, [draft, committed, params, setParams]);

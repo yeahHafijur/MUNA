@@ -6,6 +6,8 @@
 
 UI decision (2026-12-02): the user rejected the redesigns and asked to keep MUNA's original identity. Original layouts, navigation, fonts, colors and branding are restored. Do not redesign the UI without a new explicit request. Preserve the security, checkout, cache/session, delivery and performance fixes. Native top-layer dialogs fix the reported popup overlap without replacing the original visual theme. See `docs/design-system.md`.
 
+Storefront performance (2026-12-17): Search filters before hydration, home no longer waits for a timed web splash, and shop clients request 24 cards per page. See [performance notes](docs/storefront-performance.md) for API compatibility, benchmarks and rollout checks.
+
 Storefront (2026-12-17): The user approved a redesign of customer product cards and shop displays on the existing palette. Web and native shopping surfaces share their respective ProductCard and ShopCard components. Keep discounts and ratings tied to catalogue data.
 
 Admin workspace (2026-12-02): the user explicitly requested a better-organized, connected admin panel. Admin routes now share grouped navigation, guarded access, real summary counts and shop context. Shop/catalogue/order/request flows are linked, filters survive navigation, onboarding is transactional, and storefront settings are connected to their existing customer surfaces. Customer branding/layout and native screens are not redesigned. See `docs/admin-workspace.md`.

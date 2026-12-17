@@ -55,6 +55,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const insets = useSafeAreaInsets();
 
+  const [locationReady, setLocationReady] = useState(false);
   const fetchGPSLocation = useCallback(async () => {
     try {
       let permission = await Location.getForegroundPermissionsAsync();
@@ -73,6 +74,8 @@ export default function HomeScreen() {
         lng: position.coords.longitude,
       };
 
+      setUserLocation({ ...baseLocation, label: 'Current location' });
+      setLocationReady(true);
       const addresses = await Location.reverseGeocodeAsync({
         latitude: baseLocation.lat,
         longitude: baseLocation.lng,
@@ -80,14 +83,18 @@ export default function HomeScreen() {
       const address = addresses[0];
       const label = [address?.district || address?.city, address?.region].filter(Boolean).join(', ');
 
-      setUserLocation({ ...baseLocation, label: label || 'Current location' });
+      if (label) setUserLocation(current =>
+        current?.lat === baseLocation.lat && current.lng === baseLocation.lng
+          ? { ...current, label } : current);
     } catch {
       // The home remains fully usable when location is unavailable.
     }
   }, []);
 
   useEffect(() => {
-    fetchGPSLocation();
+    const timeout = setTimeout(() => setLocationReady(true), 150);
+    void fetchGPSLocation().finally(() => setLocationReady(true));
+    return () => clearTimeout(timeout);
   }, [fetchGPSLocation]);
 
   const {
@@ -95,11 +102,23 @@ export default function HomeScreen() {
     isLoading: loadingShops,
     refetch: refetchShops,
   } = useQuery({
-    queryKey: ['shops'],
+    queryKey: ['shops', userLocation?.lat, userLocation?.lng],
+    enabled: locationReady || !!userLocation,
+    queryFn: async ({ signal }) => {
+      const params = userLocation ? { lat: userLocation.lat, lng: userLocation.lng } : undefined;
+      return (await api.get('/api/shops', { signal, params })).data;
+    },
+  });
+
+  // The location picker also needs shops outside the current delivery radius.
+  const { data: locationShops } = useQuery({
+    queryKey: ['shops', undefined, undefined],
+    enabled: showLocationModal && !!userLocation,
     queryFn: async ({ signal }) => (await api.get('/api/shops', { signal })).data,
   });
 
   const { data: featuredProducts = [], refetch: refetchProducts } = useQuery({
+    enabled: locationReady || !!userLocation,
     queryKey: ['featured-products', userLocation?.lat, userLocation?.lng],
     queryFn: async ({ signal }) => {
       const params = userLocation ? { lat: userLocation.lat, lng: userLocation.lng } : undefined;
@@ -160,9 +179,8 @@ export default function HomeScreen() {
 
     return list
       .filter((shop: any) => {
-        // HIDE SHOPS THAT ARE MORE THAN 25 KM AWAY
         if (userLocation) {
-          if (shop.distance > 25) return false;
+          if (shop.distance > (shop.deliverySettings?.maxRange ?? 5)) return false;
         }
 
         if (activeCategory === 'All') return true;
@@ -271,7 +289,7 @@ export default function HomeScreen() {
           <View className="mt-2 bg-white pt-4">
             <StoreListing
               sortedShops={sortedShops}
-              loading={loadingShops}
+              loading={loadingShops || (!locationReady && !userLocation && !shops.length)}
               activeCategory={activeCategory}
               setActiveCategory={setActiveCategory}
               limit={6}
@@ -320,13 +338,12 @@ export default function HomeScreen() {
           visible={showLocationModal}
           onClose={() => setShowLocationModal(false)}
           onSelectGPS={() => {
-            setUserLocation(null);
             fetchGPSLocation();
           }}
           onSelectLocation={(loc) => {
             setUserLocation(loc);
           }}
-          shops={shops}
+          shops={locationShops ?? shops}
         />
       )}
     </View>

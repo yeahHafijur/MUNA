@@ -52,6 +52,7 @@ describe('Cart and search workspace', { concurrency: false }, () => {
         );
         const app = express();
         app.use(express.json());
+        app.use('/api/products', require('../routes/productRoutes'));
         app.use('/api/search', require('../routes/searchRoutes'));
         app.use('/api/orders', require('../routes/orderRoutes'));
         server = app.listen(0, '127.0.0.1');
@@ -89,6 +90,44 @@ describe('Cart and search workspace', { concurrency: false }, () => {
             shopId: shop.id,
             image: '/fixture.png',
         });
+    });
+    it('pages the entire shop across the stock boundary and keeps full category counts', async () => {
+        const url = '/api/products/' + shop.id + '?paginated=true';
+        const category = await Category.create({ name: 'Dairy', shopId: shop.id });
+        await Product.insertMany(Array.from({ length: 51 }, (_, i) => ({
+            name: 'Item ' + i, shopId: shop.id, price: 15, inStock: i < 24,
+            category: i === 50 ? 'Fruit' : i % 2 ? category.id : category._id,
+            description: 'Details are not needed by a product card',
+        })));
+        await Product.create({ name: 'Hidden', category: 'Fruit', shopId: shop.id, price: 4, isHidden: true });
+        const first = await request(url);
+        assert.equal(first.status, 200);
+        assert.deepEqual(first.body.counts, { Dairy: 51, Fruit: 1 });
+        assert.equal(first.body.items.length, 24);
+        assert.ok(first.body.items.every(row => row.inStock && !('description' in row)));
+        const second = await request(url + '&cursor=' + first.body.nextCursor);
+        const last = await request(url + '&cursor=' + second.body.nextCursor);
+        assert.equal(second.body.items.length, 24);
+        assert.equal(last.body.items.length, 4);
+        assert.equal(last.body.nextCursor, null);
+        const rows = [first, second, last].flatMap(page => page.body.items);
+        assert.equal(new Set(rows.map(row => row._id)).size, 52);
+        assert.ok(rows.slice(25).every(row => !row.inStock));
+        assert.equal((await request(url + '&category=Fruit&q=50')).body.items[0].name, 'Item 50');
+        assert.equal((await request(url + '&q=Dairy')).body.items.length, 24);
+        assert.equal((await request(url + '&q=.*')).body.items.length, 0);
+        const related = await request(url + '&limit=6&exclude=' + product.id);
+        assert.equal(related.body.items.length, 6);
+        assert.ok(related.body.items.every(row => row._id !== product.id));
+        assert.equal((await request('/api/products/' + shop.id)).body.length, 52);
+    });
+    it('rejects invalid pagination and hides suspended catalogues', async () => {
+        const url = '/api/products/' + shop.id + '?paginated=true';
+        for (const suffix of ['&limit=0', '&limit=25', '&cursor=bad', '&exclude=invalid', '&q=a&q=b']) {
+            assert.equal((await request(url + suffix)).status, 400);
+        }
+        await Shop.updateOne({ _id: shop.id }, { isActive: false });
+        assert.equal((await request(url)).status, 404);
     });
     it('excludes hidden, pending, suspended and archived products before search pagination', async () => {
         await Product.create({
@@ -166,6 +205,34 @@ describe('Cart and search workspace', { concurrency: false }, () => {
             (await request('/api/search?q=Private')).body.products.length,
             0,
         );
+    });
+    it('matches private category IDs only within their shop and never matches raw IDs as labels', async () => {
+        const local = await Category.create({ name: 'Local cheese', shopId: shop.id });
+        await Product.create({ name: 'Paneer', category: local.id.toUpperCase(), shopId: shop.id, price: 15 });
+        const other = await Shop.create({ name: 'Another', vendorId: buyer.id, address: 'Next road' });
+        await Product.create({ name: 'Other', category: local._id, shopId: other.id, price: 9 });
+        const result = await request('/api/search?q=cheese');
+        assert.equal(result.body.pagination.products.total, 1);
+        assert.equal(result.body.products[0].name, 'Paneer');
+        assert.equal(result.body.products[0].category, 'Local cheese');
+        assert.equal((await request('/api/search?q=' + local.id)).body.products.length, 0);
+        const page = await request('/api/products/' + other.id + '?paginated=true');
+        assert.equal(page.body.items[0].category, 'General');
+    });
+    it('does not truncate results when shop and category directories exceed the fast path', async () => {
+        const stores = Array.from({ length: 1001 }, (_, i) => ({
+            _id: new mongoose.Types.ObjectId(), name: 'Market ' + i, isActive: true, isOpen: true,
+        }));
+        await Shop.collection.insertMany(stores);
+        const categories = stores.map(store => ({
+            _id: new mongoose.Types.ObjectId(), name: 'Bakery', shopId: store._id,
+        }));
+        await Category.collection.insertMany(categories);
+        await Product.create({ name: 'Bun', category: categories.at(-1)._id, shopId: stores.at(-1)._id, price: 10 });
+        const result = await request('/api/search?q=Bakery');
+        assert.equal(result.status, 200);
+        assert.equal(result.body.pagination.products.total, 1);
+        assert.equal(result.body.products[0].shopName, 'Market 1000');
     });
     it('treats regex characters literally, bounds input and does not turn malformed input into server errors', async () => {
         await Product.create({

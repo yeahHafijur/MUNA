@@ -1,6 +1,7 @@
+import { useCatalogue } from '@/hooks/useCatalogue';
 import { ShopStatus } from '@/components/ShopCard';
 // @ts-nocheck
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Alert, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -83,19 +84,8 @@ export default function ShopDetailScreen() {
         },
     });
 
-    const { data: productsData = [], isLoading: productsLoading } = useQuery({
-        queryKey: ['products', id],
-        queryFn: async ({ signal }) => {
-            const res = await api.get(`/api/products/${id}`, { signal });
-            return res.data;
-        },
-    });
-    const products = useMemo(() => {
-        if (!Array.isArray(productsData)) return [];
-        return shop?.isOpen === false
-            ? productsData.map(product => ({ ...product, shopIsOpen: false }))
-            : productsData;
-    }, [productsData, shop?.isOpen]);
+    const catalogue = useCatalogue(id, selectedCategory, searchQuery, shop?.isOpen === false);
+    const { products, counts: categoryCounts, total } = catalogue;
 
     const { data: categoriesData = [], isLoading: categoriesLoading } = useQuery({
         queryKey: ['categories', id],
@@ -106,44 +96,11 @@ export default function ShopDetailScreen() {
     });
     const categoriesList = Array.isArray(categoriesData) ? categoriesData : [];
 
-    const loading = shopLoading || productsLoading || categoriesLoading;
-
-    const categoryCounts = useMemo(() => {
-        const counts: Record<string, number> = { 'All': products.length };
-        products.forEach(p => {
-            const pCatName = typeof p.category === 'object' ? (p.category?.name || 'General') : (p.category || 'General');
-            counts[pCatName] = (counts[pCatName] || 0) + 1;
-        });
-        return counts;
-    }, [products]);
-
-    const categories = useMemo(() => {
-        const prodCatNames = new Set(products.map(p => {
-            if (!p.category) return 'General';
-            return typeof p.category === 'object' ? (p.category.name || 'General') : p.category;
-        }));
-        categoriesList.forEach(c => prodCatNames.add(c.name));
-        return Array.from(prodCatNames).sort();
-    }, [products, categoriesList]);
-
-    const featuredProducts = useMemo(() => {
-        // Just take 6 items to show in the popular section
-        return products.slice(0, 6);
-    }, [products]);
-
-    const filteredProducts = useMemo(() => {
-        return products.filter(p => {
-            if (!p) return false;
-            const pCatName = typeof p.category === 'object' ? (p.category?.name || 'General') : String(p.category || 'General');
-            if (selectedCategory && selectedCategory !== 'All' && pCatName !== selectedCategory) return false;
-            if (searchQuery) {
-                const searchLower = String(searchQuery).toLowerCase();
-                const nameLower = String(p.name || '').toLowerCase();
-                return nameLower.includes(searchLower);
-            }
-            return true;
-        });
-    }, [products, selectedCategory, searchQuery]);
+    const loading = shopLoading || catalogue.initialLoading || categoriesLoading;
+    const categories = Array.from(new Set([
+        ...Object.keys(categoryCounts), ...categoriesList.map((category: any) => category.name),
+    ])).sort();
+    const featuredProducts = products.slice(0, 6);
 
     const handleAddToCart = React.useCallback((product: any, shopId: string) => {
         const result = addToCart(product, shopId);
@@ -278,7 +235,7 @@ export default function ShopDetailScreen() {
                                 placeholder={`Search in ${shop.name}...`}
                                 placeholderTextColor="#94a3b8"
                                 value={searchQuery}
-                                onChangeText={setSearchQuery}
+                                onChangeText={setSearchQuery} maxLength={100}
                             />
                             {searchQuery.length > 0 && (
                                 <TouchableOpacity onPress={() => setSearchQuery('')} className="p-1 bg-slate-200 rounded-full">
@@ -307,7 +264,7 @@ export default function ShopDetailScreen() {
                                 className={`px-4 py-1.5 rounded-full border ${selectedCategory === 'All' ? 'bg-slate-900 border-slate-900' : 'bg-white border-slate-200'}`}
                             >
                                 <Text className={`text-[13px] font-bold ${selectedCategory === 'All' ? 'text-white' : 'text-slate-600'}`}>
-                                    📦 All ({products.length})
+                                    📦 All ({total})
                                 </Text>
                             </TouchableOpacity>
                             {categories.map((cat: any) => {
@@ -330,7 +287,13 @@ export default function ShopDetailScreen() {
 
                 {/* 4. Main Content (Categories Grid OR Products Grid) */}
                 <View className="px-4 py-6">
-                    {(selectedCategory === null && !searchQuery) ? (
+                    {catalogue.failed ? (
+                        <TouchableOpacity onPress={catalogue.retry} className="items-center p-5">
+                            <Text>Could not load products. Tap to retry.</Text>
+                        </TouchableOpacity>
+                    ) : catalogue.waiting ? (
+                        <Text className="text-center p-5">Loading products…</Text>
+                    ) : (selectedCategory === null && !searchQuery) ? (
                         <View>
                             {/* Popular Items Horizontal Scroll */}
                             {featuredProducts.length > 0 && (
@@ -377,7 +340,7 @@ export default function ShopDetailScreen() {
                                     <View className="flex-1 justify-center items-center p-4 z-10">
                                         <Text className="text-3xl mb-2">📦</Text>
                                         <Text className="text-white font-black text-[16px] text-center tracking-tight leading-tight">All Items</Text>
-                                        <Text className="text-slate-400 font-bold text-xs mt-1">{products.length} items</Text>
+                                        <Text className="text-slate-400 font-bold text-xs mt-1">{total} items</Text>
                                     </View>
                                 </TouchableOpacity>
 
@@ -416,7 +379,7 @@ export default function ShopDetailScreen() {
                             </View>
                         </View>
                     ) : (
-                        filteredProducts.length === 0 ? (
+                        products.length === 0 ? (
                             <View className="items-center justify-center py-12">
                                 <Text className="text-5xl mb-3">🔍</Text>
                                 <Text className="text-slate-900 font-black text-lg">No products found</Text>
@@ -424,7 +387,7 @@ export default function ShopDetailScreen() {
                             </View>
                         ) : (
                             <View className="flex-row flex-wrap justify-between gap-y-4">
-                                {filteredProducts.map(prod => (
+                                {products.map(prod => (
                                     <MemoizedShopProductItem
                                         key={prod._id}
                                         prod={prod}
@@ -440,6 +403,14 @@ export default function ShopDetailScreen() {
                     )}
                 </View>
                 
+                {(selectedCategory !== null || !!searchQuery) && catalogue.more && !catalogue.waiting && (
+                    <TouchableOpacity disabled={catalogue.loadingMore} onPress={catalogue.loadMore}
+                        className="self-center rounded-xl px-5 py-3 bg-amber-400">
+                        <Text className="font-bold text-slate-900">
+                            {catalogue.loadingMore ? 'Loading…' : catalogue.pageError ? 'Retry loading more' : 'Load more products'}
+                        </Text>
+                    </TouchableOpacity>
+                )}
                 <View className="h-28" />
             </Animated.ScrollView>
 

@@ -91,13 +91,14 @@ const ProductDetail = () => {
         },
     });
 
-    // Fetch all shop products to display the "Similar Products" carousel
-    const { data: allShopProducts = [] } = useQuery({
-        queryKey: ['products', shopId],
-        queryFn: async () => {
-            const res = await fetch(`/api/products/${shopId}`, { credentials: 'include' });
+    // Fetch only the cards displayed in the carousel
+    const { data: relatedItems = [] } = useQuery({
+        queryKey: ['products', shopId, 'related', productId],
+        queryFn: async ({ signal }) => {
+            const res = await fetch(`/api/products/${shopId}?paginated=true&limit=6&exclude=${productId}`, { credentials: 'include', signal });
             if (!res.ok) throw new Error('Products not found');
-            return res.json();
+            const data = await res.json();
+            return Array.isArray(data) ? data : data.items;
         },
     });
 
@@ -145,8 +146,8 @@ const ProductDetail = () => {
     }
 
     // Filter out the current product and grab up to 6 random/recent items
-    const similarProducts = Array.isArray(allShopProducts)
-        ? allShopProducts.filter(p => p._id !== productId).slice(0, 6)
+    const similarProducts = Array.isArray(relatedItems)
+        ? relatedItems.filter(p => p._id !== productId).slice(0, 6)
         : [];
 
     const handleAdd = (itemToAdd = product) => {

@@ -1,8 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import BottomNav from './components/BottomNav';
-import SplashScreen from './components/SplashScreen';
 import ScrollToTop from './components/ScrollToTop';
 import { onMessageListener } from './firebase';
 import { toast, ToastContainer } from 'react-toastify';
@@ -81,17 +80,7 @@ const AppBadgeUpdater = () => {
 };
 
 const AppContent = () => {
-  const [showSplash, setShowSplash] = useState(() => {
-    const hasSeenSplash = sessionStorage.getItem("hasSeenSplash");
-    return !hasSeenSplash;
-  });
   const location = useLocation();
-
-  const handleSplashFinish = useCallback(() => {
-    sessionStorage.setItem("hasSeenSplash", "true");
-    setShowSplash(false);
-  }, []);
-
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -134,9 +123,8 @@ const AppContent = () => {
     <>
       <AppBadgeUpdater />
       <InstallPWA />
-      {!showSplash && <PermissionPrompter />}
+      <PermissionPrompter />
       <ScrollToTop />
-      {showSplash && <SplashScreen onFinish={handleSplashFinish} />}
 
       {!isDashboardRoute ? (
         // CUSTOMER FACING LAYOUT

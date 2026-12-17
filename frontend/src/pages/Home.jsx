@@ -38,26 +38,41 @@ const Home = () => {
     const [showAllCategories, setShowAllCategories] = useState(false);
     const [showLocationModal, setShowLocationModal] = useState(false);
 
+    // Give a cached GPS fix a short head start, never wait on a permission prompt.
+    const [locationReady, setLocationReady] = useState(() => !navigator.geolocation);
+
     /* ── Fetch Data ── */
     const { data: shops = [], isLoading: loading, isError: shopsError, refetch: reloadShops } = useQuery({
         queryKey: ['shops', userLocation?.lat, userLocation?.lng],
-        queryFn: () => {
+        enabled: locationReady || !!userLocation,
+        queryFn: ({ signal }) => {
             let url = '/api/shops';
             if (Number.isFinite(userLocation?.lat) && Number.isFinite(userLocation?.lng)) {
                 url += `?lat=${userLocation.lat}&lng=${userLocation.lng}`;
             }
-            return fetch(url, { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); });
+            return fetch(url, { credentials: 'include', signal }).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); });
+        },
+    });
+
+    const { data: locationShops } = useQuery({
+        queryKey: ['shops', undefined, undefined],
+        enabled: showLocationModal && !!userLocation,
+        queryFn: async ({ signal }) => {
+            const response = await fetch('/api/shops', { signal });
+            if (!response.ok) throw new Error('Could not load locations');
+            return response.json();
         },
     });
 
     const { data: featuredProducts = [] } = useQuery({
         queryKey: ['featured-products', userLocation?.lat, userLocation?.lng],
-        queryFn: () => {
+        enabled: locationReady || !!userLocation,
+        queryFn: ({ signal }) => {
             let url = '/api/products/bestsellers';
             if (Number.isFinite(userLocation?.lat) && Number.isFinite(userLocation?.lng)) {
                 url += `?lat=${userLocation.lat}&lng=${userLocation.lng}`;
             }
-            return fetch(url).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); });
+            return fetch(url, { signal }).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); });
         },
     });
 
@@ -95,14 +110,22 @@ const Home = () => {
 
     /* ── Geolocation ── */
     useEffect(() => {
-        if (!('geolocation' in navigator)) return;
+        if (!navigator.geolocation) return;
+        let active = true;
+        const ready = () => { if (active) setLocationReady(true); };
+        const timeout = setTimeout(ready, 150);
         navigator.geolocation.getCurrentPosition(
             pos => {
-                setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: '📍 Current Location' });
+                if (!active) return;
+                setUserLocation(current => current ?? {
+                    lat: pos.coords.latitude, lng: pos.coords.longitude, label: '📍 Current Location',
+                });
+                ready();
             },
-            () => {},
+            ready,
             { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }
         );
+        return () => { active = false; clearTimeout(timeout); };
     }, []);
 
     /* ── Derived Data ── */
@@ -237,7 +260,7 @@ const Home = () => {
                     <section className="mt-4 bg-white border-t border-slate-100 pt-4">
                         <StoreListing 
                             sortedShops={sortedShops}
-                            loading={loading}
+                            loading={loading || (!locationReady && !userLocation && !safeShops.length)}
                             error={shopsError}
                             onRetry={reloadShops}
                             activeCategory={activeCategory}
@@ -285,7 +308,6 @@ const Home = () => {
                 visible={showLocationModal}
                 onClose={() => setShowLocationModal(false)}
                 onSelectGPS={() => {
-                    setUserLocation(null);
                     if ('geolocation' in navigator) {
                         navigator.geolocation.getCurrentPosition(
                             pos => setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: '📍 Current Location' }),
@@ -294,7 +316,7 @@ const Home = () => {
                     }
                 }}
                 onSelectLocation={(loc) => setUserLocation(loc)}
-                shops={safeShops}
+                shops={Array.isArray(locationShops) ? locationShops : safeShops}
             />
 
         </div>

@@ -1,6 +1,6 @@
 import ProductCard from '../ProductCard';
 
-const ShopProductList = ({ filteredProducts, searchQuery, selectedCategory, cartItems, id, navigate, handleAddClick, updateQuantity }) => {
+const ShopProductList = ({ catalogue, filteredProducts, searchQuery, selectedCategory, cartItems, id, navigate, handleAddClick, updateQuantity }) => {
     return (
         <>
             <div className="sd-sec-head">
@@ -11,7 +11,7 @@ const ShopProductList = ({ filteredProducts, searchQuery, selectedCategory, cart
                             ? 'All Items'
                             : selectedCategory}
                 </h2>
-                <span className="sd-sec-count">{filteredProducts.length} items</span>
+                <span className="sd-sec-count">{filteredProducts.length} {catalogue.more ? "shown" : "items"}</span>
             </div>
 
             {filteredProducts.length === 0 ? (
@@ -48,6 +48,14 @@ const ShopProductList = ({ filteredProducts, searchQuery, selectedCategory, cart
                             </div>
                         );
                     })}
+                </div>
+            )}
+            {catalogue.more && (
+                <div className="flex justify-center pb-5">
+                    <button type="button" className="btn-primary btn-md" onClick={catalogue.loadMore}
+                        disabled={catalogue.loadingMore}>
+                        {catalogue.loadingMore ? 'Loading…' : catalogue.pageError ? 'Retry loading more' : 'Load more products'}
+                    </button>
                 </div>
             )}
         </>

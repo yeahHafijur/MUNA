@@ -1,4 +1,3 @@
-import React from 'react';
 
 const IcoSearch = () => (
     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -12,7 +11,7 @@ const ShopSearch = ({ searchQuery, setSearchQuery }) => {
             <div className="sd-search-wrap">
                 <IcoSearch />
                 <input
-                    type="search"
+                    type="search" maxLength={100}
                     name="q"
                     id="shop-search-input"
                     autoComplete="off"

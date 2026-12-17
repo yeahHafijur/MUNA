@@ -5,36 +5,28 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, MapPinOff } from 'lucide-react-native';
 import api from '@/api/api';
-import { haversine } from '@/utils/homeUtils';
 
 export default function AllStoresScreen() {
     const router = useRouter();
     const { category, lat, lng } = useLocalSearchParams();
 
+    const latitude = Number(lat), longitude = Number(lng);
+    const hasLocation = Number.isFinite(latitude) && Number.isFinite(longitude) &&
+        Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+    const params = hasLocation ? { lat: latitude, lng: longitude } : undefined;
     const { data: shops = [], isLoading } = useQuery({
-        queryKey: ['shops'],
-        queryFn: async () => {
-            const res = await api.get('/api/shops');
-            return res.data;
-        },
+        queryKey: ['shops', params?.lat, params?.lng],
+        queryFn: async ({ signal }) => (await api.get('/api/shops', { signal, params })).data,
     });
 
     const filteredShops = React.useMemo(() => {
         return shops.filter((shop: any) => {
-            // Distance Filter (Max 25km)
-            if (lat && lng && shop.location?.coordinates) {
-                const shopLat = shop.location.coordinates[1];
-                const shopLng = shop.location.coordinates[0];
-                const dist = haversine(Number(lat), Number(lng), shopLat, shopLng);
-                if (dist > 25) return false;
-            }
-
             // Category Filter
             if (!category) return true;
             const shopCat = typeof shop.category === 'object' ? shop.category?.name : shop.category;
             return shopCat === category;
         });
-    }, [shops, category, lat, lng]);
+    }, [shops, category]);
 
     return (
         <View className="flex-1 bg-slate-50">

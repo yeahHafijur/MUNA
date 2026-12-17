@@ -67,6 +67,7 @@ const productSchema = new mongoose.Schema(
 );
 
 productSchema.index({ shopId: 1, inStock: 1 });
+productSchema.index({ shopId: 1, approvalStatus: 1, inStock: -1, _id: 1 });
 productSchema.index(
   { shopId: 1, masterProductId: 1 },
   {

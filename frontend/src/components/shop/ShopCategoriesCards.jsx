@@ -1,7 +1,6 @@
-import React from 'react';
 import { optimizeImage } from '../../utils/imageUtils';
 
-const ShopCategoriesCards = ({ categories, products, getCatImage, setSelectedCategory }) => {
+const ShopCategoriesCards = ({ categories, counts, total, getCatImage, setSelectedCategory }) => {
     return (
         <>
             <div className="sd-sec-head">
@@ -16,15 +15,12 @@ const ShopCategoriesCards = ({ categories, products, getCatImage, setSelectedCat
                 >
                     <div className="sd-cat-content">
                         <div className="sd-cat-name">All Items</div>
-                        <div className="sd-cat-count">{products.length} items</div>
+                        <div className="sd-cat-count">{total} items</div>
                     </div>
                 </div>
 
-                {categories.map((cat, idx) => {
-                    const count = products.filter(p => {
-                        const pCatName = typeof p.category === 'object' ? (p.category?.name || 'General') : (p.category || 'General');
-                        return pCatName === cat;
-                    }).length;
+                {categories.map((cat) => {
+                    const count = counts[cat] ?? 0;
                     const customImg = getCatImage(cat);
                     return (
                         <div

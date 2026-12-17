@@ -7,7 +7,10 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: {
 } } });
 
 const publicKeys = new Set(['shops', 'products', 'product', 'shop', 'shop-categories', 'categories', 'banners', 'featured-products']);
-export const shouldPersistQuery = query => query.state.status === 'success' && publicKeys.has(query.queryKey[0]);
+export const shouldPersistQuery = query => query.state.status === 'success' &&
+    publicKeys.has(query.queryKey[0]) &&
+    // Keep typed searches and multi-page catalogues out of the persistent cache.
+    query.queryKey[2] !== 'catalogue';
 const cacheKey = 'muna-public-cache-v1';
 export const publicPersister = {
     persistClient: async client => { try { await set(cacheKey, client); } catch { /* Storage can be unavailable in private browsing. */ } },

@@ -55,11 +55,37 @@ const resolveVendorCategory = async (body, shop) => {
   return value;
 };
 
+async function loadFeatureKeys() {
+    const setting = await require('../models/Settings').findOne({ key: 'featuredItems' }).lean();
+    const mongoose = require('mongoose');
+    const featuredIds = Array.isArray(setting?.value)
+      ? setting.value
+          .filter((id) => mongoose.isObjectIdOrHexString(id))
+          .slice(0, 24)
+      : [];
+    const featured = featuredIds.length
+      ? await MasterProduct.find({
+          _id: { $in: featuredIds },
+          status: "approved",
+        })
+          .select("name quantity")
+          .lean()
+      : [];
+    return featuredIds
+      .map((id) => featured.find((item) => String(item._id) === String(id)))
+      .filter(Boolean)
+      .map(
+        (item) =>
+          item.name.trim().toLowerCase() +
+          "|" +
+          (item.quantity || "").trim().toLowerCase(),
+      );
+}
+
 const getBestsellers = async (req, res) => {
   try {
     const { coordinates } = require("../utils/delivery");
     const { getDistanceFromLatLonInKm } = require("../utils/geo");
-    const mongoose = require("mongoose");
     const location = coordinates(req.query.lat, req.query.lng);
     const hasCoordinates =
       req.query.lat !== undefined || req.query.lng !== undefined;
@@ -85,9 +111,9 @@ const getBestsellers = async (req, res) => {
           $maxDistance: radius * 1000,
         },
       };
-    const [shops, setting] = await Promise.all([
-      Shop.find(shopFilter).select("_id location deliverySettings").lean(),
-      require("../models/Settings").findOne({ key: "featuredItems" }).lean(),
+    const [shops, featureKeys] = await Promise.all([
+      Shop.find(shopFilter).select("_id name isOpen location deliverySettings.maxRange").lean(),
+      loadFeatureKeys(),
     ]);
     const availableShops = !location
       ? shops
@@ -106,28 +132,6 @@ const getBestsellers = async (req, res) => {
           );
         });
     if (!availableShops.length) return res.json([]);
-    const featuredIds = Array.isArray(setting?.value)
-      ? setting.value
-          .filter((id) => mongoose.isObjectIdOrHexString(id))
-          .slice(0, 24)
-      : [];
-    const featured = featuredIds.length
-      ? await MasterProduct.find({
-          _id: { $in: featuredIds },
-          status: "approved",
-        })
-          .select("name quantity")
-          .lean()
-      : [];
-    const featureKeys = featuredIds
-      .map((id) => featured.find((item) => String(item._id) === String(id)))
-      .filter(Boolean)
-      .map(
-        (item) =>
-          item.name.trim().toLowerCase() +
-          "|" +
-          (item.quantity || "").trim().toLowerCase(),
-      );
     const pipeline = [
       {
         $match: {
@@ -181,13 +185,13 @@ const getBestsellers = async (req, res) => {
     );
     if (featureKeys.length) pipeline.push({ $unset: "__featuredOrder" });
     const products = await Product.aggregate(pipeline);
-    await Product.populate(products, { path: "shopId", select: "name isOpen" });
-    return res.json(
-      products.map((product) => ({
-        ...product,
-        shopIsOpen: product.shopId?.isOpen !== false,
-      })),
-    );
+    const stores = new Map(availableShops.map(({ _id, name, isOpen }) => [
+      String(_id), { _id, name, isOpen },
+    ]));
+    return res.json(products.map(product => {
+      const shopId = stores.get(String(product.shopId));
+      return { ...product, shopId, shopIsOpen: shopId?.isOpen !== false };
+    }));
   } catch (error) {
     console.error("Bestsellers error:", error.name);
     return res
@@ -198,6 +202,9 @@ const getBestsellers = async (req, res) => {
 
 const getProductsByShop = async (req, res) => {
     try {
+        if (req.query.paginated === 'true') {
+            return await require('../utils/catalogue').cataloguePage(req, res);
+        }
         const { shopId } = req.params;
         const products = await Product.find({
             shopId: shopId,

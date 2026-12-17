@@ -49,7 +49,7 @@ export default function SearchScreen() {
     useEffect(() => {
         const timer = setTimeout(() => {
             setDebouncedQuery(query);
-        }, 400);
+        }, 180);
         return () => clearTimeout(timer);
     }, [query]);
 

@@ -23,7 +23,9 @@ const generateToken = (id, role, tokenVersion) => {
 
 // Google Sign-In: Verify Google credential token and login/register user
 const { OAuth2Client } = require('google-auth-library');
-const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const googleClient = new OAuth2Client();
+// Web and native apps may use separate OAuth audiences. Only trust server configuration.
+const googleAudiences = (process.env.GOOGLE_CLIENT_ID || '').split(',').map(id => id.trim()).filter(Boolean);
 
 const googleLogin = async (req, res) => {
     const { credential } = req.body;
@@ -31,12 +33,12 @@ const googleLogin = async (req, res) => {
     if (typeof credential !== 'string' || !credential || credential.length > 10000) {
         return res.status(400).json({ message: "Google credential is required" });
     }
-    if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ message: 'Google sign-in is not configured on the server' });
+    if (!googleAudiences.length) return res.status(503).json({ message: 'Google sign-in is not configured on the server' });
 
     try {
         const ticket = await googleClient.verifyIdToken({
             idToken: credential,
-            audience: process.env.GOOGLE_CLIENT_ID,
+            audience: googleAudiences,
         });
         const payload = ticket.getPayload();
 

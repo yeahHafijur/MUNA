@@ -7,7 +7,7 @@ const { OAuth2Client } = require('google-auth-library');
 const { startDatabase } = require('./helpers/database');
 
 process.env.JWT_SECRET = 'muna-isolated-regression-tests';
-process.env.GOOGLE_CLIENT_ID = 'test-google-client';
+process.env.GOOGLE_CLIENT_ID = 'test-google-client, test-native-client, ';
 // Keep real database behavior, but never load Firebase credentials or send pushes.
 const notifications = [];
 const notificationPath = require.resolve('../utils/notificationService');
@@ -230,6 +230,7 @@ describe('Commerce and identity regressions', { concurrency: false }, () => {
         }) }));
         try { assert.equal((await request(null, '/api/auth/google-login', 'POST', { credential: 'test-credential' })).status, 409); }
         finally { verification.mock.restore(); }
+        assert.deepEqual(verification.mock.calls[0].arguments[0].audience, ['test-google-client', 'test-native-client']);
         assert.equal((await request(customer, '/api/user/profile', 'PUT', { name: 'Customer', email: 'someone@example.invalid' })).status, 400);
     });
     it('uses Kolkata day boundaries and accepts valid zero coordinates', () => {

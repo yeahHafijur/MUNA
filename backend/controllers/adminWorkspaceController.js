@@ -1,3 +1,4 @@
+const withVendorPhones = require('../utils/adminOrderContacts');
 const mongoose = require('mongoose');
 const moment = require('moment-timezone');
 const Shop = require('../models/Shop');
@@ -20,6 +21,7 @@ const getAdminOverview = async (req, res) => {
             masterProducts,
             pendingProducts,
             activeOrders,
+            recentOrders,
             daily,
             reviewQueue,
             productQueue,
@@ -58,6 +60,13 @@ const getAdminOverview = async (req, res) => {
             MasterProduct.countDocuments({ status: 'approved' }),
             Product.countDocuments({ approvalStatus: 'pending' }),
             Order.countDocuments({ status: { $in: activeStatuses } }),
+            Order.find({ status: { $in: activeStatuses } })
+                .select('shopId status createdAt')
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(5)
+                .populate('shopId', 'name vendorId')
+                .lean()
+                .then(withVendorPhones),
             Order.aggregate([
                 { $match: { createdAt: range } },
                 { $group: { _id: '$status', count: { $sum: 1 } } },
@@ -102,6 +111,7 @@ const getAdminOverview = async (req, res) => {
             },
             orders: {
                 active: activeOrders,
+                recent: recentOrders,
                 today: daily.reduce((sum, row) => sum + row.count, 0),
                 deliveredToday: dailyCounts.delivered || 0,
             },

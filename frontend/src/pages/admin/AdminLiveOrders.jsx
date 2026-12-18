@@ -1,3 +1,4 @@
+import VendorOrderContact from '../../components/admin/VendorOrderContact';
 import { useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -239,6 +240,7 @@ export default function AdminLiveOrders() {
                                         {order.shopId?.name ||
                                             'Shop unavailable'}
                                     </strong>
+                                    <VendorOrderContact order={order} />
                                     <div className="admin-order-actions">
                                         {id && (
                                             <>

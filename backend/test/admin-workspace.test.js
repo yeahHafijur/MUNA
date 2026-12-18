@@ -249,6 +249,12 @@ describe('Connected admin workspace', { concurrency: false }, () => {
         assert.equal(result.body.catalog.pendingProducts, 1);
         assert.equal(result.body.catalog.masterProducts, 1);
         assert.equal(result.body.orders.active, 1);
+        const { recent } = result.body.orders;
+        assert.equal(recent.length, 1);
+        assert.equal(recent[0].status, 'pending');
+        assert.equal(recent[0].vendorPhone, vendor.phone);
+        assert.equal(recent[0].customerId, undefined);
+        assert.equal(recent[0].deliveryOtp, undefined);
         assert.equal(result.body.orders.today, 2);
         assert.equal(result.body.reviewQueue.length, 2);
         assert.equal(
@@ -277,6 +283,8 @@ describe('Connected admin workspace', { concurrency: false }, () => {
         assert.equal(result.body.orders.length, 1);
         assert.equal(result.body.orders[0].shopId._id, shop.id);
         assert.equal(result.body.orders[0].deliveryOtp, undefined);
+        assert.equal(result.body.orders[0].vendorPhone, vendor.phone);
+        assert.equal(result.body.orders[0].shopId.vendorId, vendor.id);
         assert.equal(result.body.summary.active, 3);
         const search = await request(
             admin,

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    vendorOrderContact,
     adminGroups,
     adminPage,
     adminToday,
@@ -97,4 +98,25 @@ test('admin requests include cookies and preserve access errors', async (t) => {
         (error) => error.status === 403 && error.message === 'Forbidden',
     );
     mocked.mock.restore();
+});
+
+test('vendor reminders target the vendor and include only the order reference and dashboard link', () => {
+    const order = {
+        _id: '123456789012345678abcdef', status: 'pending', vendorPhone: '+91 90000-00002',
+        customerId: { phone: '9000000003' }, deliveryOtp: '1234', instructions: 'Private note',
+    };
+    const contact = vendorOrderContact(order);
+    assert.equal(contact.call, 'tel:+919000000002');
+    const url = new URL(contact.whatsapp);
+    assert.equal(url.origin + url.pathname, 'https://wa.me/919000000002');
+    const text = url.searchParams.get('text');
+    assert.ok(text.includes('#ABCDEF'));
+    assert.ok(text.includes('https://www.munahut.in/vendor/orders?q=' + order._id));
+    assert.doesNotMatch(text, /9000000003|Private note|OTP/);
+    for (const vendorPhone of [null, '', '123', '9000000002?text=oops']) {
+        assert.equal(vendorOrderContact({ ...order, vendorPhone }), null);
+    }
+    for (const status of ['delivered', 'cancelled']) {
+        assert.equal(vendorOrderContact({ ...order, status }).whatsapp, undefined);
+    }
 });

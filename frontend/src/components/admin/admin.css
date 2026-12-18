@@ -578,3 +578,45 @@
         grid-column: 1 / -1;
     }
 }
+
+.admin-reminders {
+    margin-bottom: 28px;
+    font-size: 14px;
+}
+.admin-reminders article,
+.admin-vendor-contact {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+}
+.admin-reminders article {
+    justify-content: space-between;
+    padding: 12px 0;
+    border-top: 1px solid #e2e8f0;
+    overflow-wrap: anywhere;
+}
+.admin-reminders small,
+.admin-reminders p {
+    display: block;
+    margin-top: 4px;
+    color: #64748b;
+    font-size: 12px;
+}
+.admin-vendor-contact a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 40px;
+}
+.admin-vendor-contact a:hover { text-decoration: underline; }
+.admin-vendor-contact .admin-whatsapp {
+    padding: 8px 12px;
+    color: #065f46;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    border-radius: 10px;
+}
+.admin-order-row .admin-vendor-contact { margin-top: 6px; }

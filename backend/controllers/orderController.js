@@ -1,3 +1,4 @@
+const withVendorPhones = require('../utils/adminOrderContacts');
 const Order = require('../models/Order');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
@@ -282,7 +283,7 @@ const getAllOrdersForAdmin = async (req, res) => {
             .populate('customerId', 'name phone').sort({ createdAt: -1, _id: -1 });
         if (!paginated) return res.status(200).json(await rows.limit(500).lean());
         const [orders, total, counts] = await Promise.all([
-            rows.skip((page - 1) * limit).limit(limit).lean(),
+            rows.skip((page - 1) * limit).limit(limit).lean().then(withVendorPhones),
             Order.countDocuments(filter),
             Order.aggregate([{ $match: baseFilter }, { $group: { _id: '$status', count: { $sum: 1 } } }])
         ]);

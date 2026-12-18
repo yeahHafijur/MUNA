@@ -162,3 +162,23 @@ export function invalidateAdminWorkspace(client, areas = []) {
         [...keys].map((key) => client.invalidateQueries({ queryKey: [key] })),
     );
 }
+
+export function vendorOrderContact({ vendorPhone, status, _id }) {
+    const number = String(vendorPhone || '').replace(/[\s()-]/g, '');
+    const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(number);
+    if (!match) return null;
+    const phone = '91' + match[1];
+    const active = ['pending', 'accepted', 'preparing', 'out_for_delivery'].includes(status);
+    const contact = { display: '+91 ' + match[1], call: 'tel:+' + phone };
+    if (active && /^[a-f\d]{24}$/i.test(_id)) {
+        const message = [
+            'MUNA order #' + _id.slice(-6).toUpperCase(),
+            status === 'pending'
+                ? 'Please review this pending order in your vendor dashboard.'
+                : 'Please check this order and update its status in your vendor dashboard.',
+            'https://www.munahut.in/vendor/orders?q=' + _id,
+        ].join('\n');
+        contact.whatsapp = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(message);
+    }
+    return contact;
+}

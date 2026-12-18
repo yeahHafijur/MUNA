@@ -1,3 +1,4 @@
+import VendorOrderContact from '../../components/admin/VendorOrderContact';
 import { Link } from 'react-router-dom';
 import {
     Store,
@@ -95,6 +96,30 @@ export default function AdminHub() {
                 </div>
                 {!isError && !isLoading && data && (
                     <>
+                        {data.orders.recent?.length > 0 && (
+                            <section className="admin-reminders">
+                                <div className="admin-section-title">
+                                    <h2>Recent active orders</h2>
+                                    <Link to="/admin/live-orders?date=all&status=active">View all active orders</Link>
+                                </div>
+                                {data.orders.recent.map(order => (
+                                    <article key={order._id}>
+                                        <div>
+                                            <strong>{order.shopId?.name || 'Shop unavailable'}</strong>
+                                            <small>
+                                                #{order._id.slice(-6).toUpperCase()} · {order.status.replaceAll('_', ' ')} ·{' '}
+                                                {new Date(order.createdAt).toLocaleString('en-IN', {
+                                                    timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short',
+                                                    hour: '2-digit', minute: '2-digit',
+                                                })}
+                                            </small>
+                                        </div>
+                                        <VendorOrderContact order={order} />
+                                    </article>
+                                ))}
+                                <p>Review the message in WhatsApp and tap Send to notify the vendor.</p>
+                            </section>
+                        )}
                         <div className="admin-queue-grid">
                             <section>
                                 <div className="admin-section-title">

@@ -9,13 +9,13 @@ interface Page {
     nextCursor: string | null;
 }
 
-function usePages(id: string, category: string, q: string, enabled: boolean) {
+function usePages(id: string, category: string, q: string, enabled: boolean, popular = false) {
     return useInfiniteQuery({
-        queryKey: ['products', id, 'catalogue', category, q],
+        queryKey: ['products', id, 'catalogue', category, q, popular],
         enabled,
         initialPageParam: '',
         queryFn: async ({ pageParam, signal }) => {
-            const params = { paginated: 'true', category, q, ...(pageParam && { cursor: pageParam }) };
+            const params = { paginated: 'true', category, q, popular: String(popular), ...(pageParam && { cursor: pageParam }) };
             const { data } = await api.get<Page | Product[]>('/api/products/' + id, { params, signal });
             // During a staggered rollout an older server returns an unpaged array.
             if (Array.isArray(data)) {
@@ -45,9 +45,10 @@ export function useCatalogue(id: string, selected: string | null, search: string
     const q = search.trim() ? term : '';
     const waiting = q !== search.trim();
     const category = selected && selected !== 'All' ? selected : '';
-    const base = usePages(id, '', '', true);
-    const filtered = usePages(id, category, q, !!(category || q) && !waiting);
-    const result = category || q ? filtered : base;
+    const base = usePages(id, '', '', true, true);
+    const browsing = selected !== null || !!search;
+    const filtered = usePages(id, category, q, browsing && !waiting);
+    const result = browsing ? filtered : base;
     const counts = base.data?.pages[0]?.counts ?? {};
     const products = useMemo(() => {
         const seen = new Set();

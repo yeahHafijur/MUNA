@@ -1,3 +1,6 @@
+import ProductRail from '../components/home/ProductRail';
+import VendorFeedback from '../components/shop/VendorFeedback';
+import { shopCategoryIcon } from '../utils/homeUtils';
 import { useCatalogue } from '../hooks/useCatalogue';
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -155,7 +158,7 @@ const ShopDetail = () => {
                                                 {customImg ? (
                                                     <img src={optimizeImage(customImg)} alt={cat} style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover', display: 'inline-block', verticalAlign: 'text-bottom', marginRight: '4px' }} />
                                                 ) : (
-                                                    <svg style={{ marginRight: '4px', width: '16px', height: '16px', display: 'inline-block', verticalAlign: 'text-bottom' }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z" /><path strokeLinecap="round" strokeLinejoin="round" d="M6 7.5h.008v.008H6V7.5z" /></svg>
+                                                    <span className="mr-1.5" aria-hidden="true">{shopCategoryIcon(cat)}</span>
                                                 )}
                                                 {cat}
                                                 <span className="sd-chip-count">
@@ -186,12 +189,21 @@ const ShopDetail = () => {
                             </div>
                         ) : !showProducts ? (
                             /* ═══════ VIEW 1: CATEGORY CARDS ═══════ */
-                            <ShopCategoriesCards 
-                                categories={categories} 
-                                counts={counts} total={total}
-                                getCatImage={getCatImage} 
-                                setSelectedCategory={setSelectedCategory} 
-                            />
+                            <>
+                                <section aria-label="Popular products" className="sd-popular">
+                                    <div className="sd-sec-head">
+                                        <h2 className="sd-sec-title">Popular products</h2>
+                                        <button className="text-sm font-bold text-emerald-700" onClick={() => setSelectedCategory('All')}>See all →</button>
+                                    </div>
+                                    <ProductRail products={products.slice(0, 6)} />
+                                </section>
+                                <ShopCategoriesCards
+                                    categories={categories}
+                                    counts={counts} total={total}
+                                    getCatImage={getCatImage}
+                                    setSelectedCategory={setSelectedCategory}
+                                />
+                            </>
                         ) : (
                             /* ═══════ VIEW 2: PRODUCT GRID ═══════ */
                             <ShopProductList 
@@ -208,6 +220,7 @@ const ShopDetail = () => {
                         )}
                     </>
                 )}
+                {!loading && shop?._id && !showProducts && <VendorFeedback key={id} shop={shop} />}
             </div>
 
             {/* ════════ FLOATING CART BAR ════════ */}

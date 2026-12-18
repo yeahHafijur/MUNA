@@ -1,3 +1,4 @@
+import { shopCategoryIcon } from '../../utils/homeUtils';
 import { optimizeImage } from '../../utils/imageUtils';
 
 const ShopCategoriesCards = ({ categories, counts, total, getCatImage, setSelectedCategory }) => {
@@ -9,21 +10,22 @@ const ShopCategoriesCards = ({ categories, counts, total, getCatImage, setSelect
             </div>
             <div className="sd-cat-grid">
                 {/* All Items card */}
-                <div
+                <button type="button"
                     className="sd-cat-card sd-cat-card--all"
                     onClick={() => setSelectedCategory('All')}
                 >
+                    <span className="sd-cat-emoji" aria-hidden="true">🛒</span>
                     <div className="sd-cat-content">
                         <div className="sd-cat-name">All Items</div>
                         <div className="sd-cat-count">{total} items</div>
                     </div>
-                </div>
+                </button>
 
                 {categories.map((cat) => {
                     const count = counts[cat] ?? 0;
                     const customImg = getCatImage(cat);
                     return (
-                        <div
+                        <button type="button"
                             key={cat}
                             className={`sd-cat-card ${customImg ? 'sd-cat-card--has-img' : ''}`}
                             onClick={() => setSelectedCategory(cat)}
@@ -34,13 +36,13 @@ const ShopCategoriesCards = ({ categories, counts, total, getCatImage, setSelect
                                     <div className="sd-cat-overlay"></div>
                                 </>
                             ) : (
-                                <span className="sd-cat-emoji" style={{ fontSize: '28px' }}>🏷</span>
+                                <span className="sd-cat-emoji" aria-hidden="true">{shopCategoryIcon(cat)}</span>
                             )}
                             <div className="sd-cat-content">
                                 <div className="sd-cat-name">{cat}</div>
                                 <div className="sd-cat-count">{count} items</div>
                             </div>
-                        </div>
+                        </button>
                     );
                 })}
             </div>

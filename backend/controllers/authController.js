@@ -262,6 +262,7 @@ const deleteAccount = async (req, res) => {
             if (!user) throw Object.assign(new Error('User not found'), { status: 404 });
             if (user.role !== 'customer' || await require('../models/Shop').exists({ vendorId: user._id, archivedAt: null }).session(session)) throw Object.assign(new Error('Contact support to close a business or administrator account'), { status: 403 });
             if (await require('../models/Order').exists({ customerId: user._id, status: { $in: ['pending', 'accepted', 'preparing', 'out_for_delivery'] } }).session(session)) throw Object.assign(new Error('Complete or cancel your active orders before deleting your account'), { status: 409 });
+            await require('../models/VendorFeedback').deleteMany({ customerId: user._id }, { session });
             await user.deleteOne({ session });
         });
         try { req.app.get('socketio')?.in(`user:${req.user._id}`).disconnectSockets(true); }

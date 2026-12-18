@@ -52,3 +52,30 @@ export const storeCategory = (category) => {
     };
     return aliases[name.toLowerCase()] || name || 'Grocery';
 };
+
+// Product categories use the merchant image first and a label-specific icon otherwise.
+const shopIcons = [
+    [/atta|rice|daal|dal\b|grain|flour/, '🌾'],
+    [/bakery|biscuit|bread|cookie/, '🍪'],
+    [/clean|detergent|laundry/, '🧹'],
+    [/cold drink|juice|beverage|soda/, '🧃'],
+    [/colgate|tooth|brush|oral care/, '🪥'],
+    [/dairy|milk|curd|paneer/, '🥛'],
+    [/dry fruit|dried fruit|nuts|almond/, '🥜'],
+    [/masala|spice|oil/, '🌶️'],
+    [/maxo|killer|candle|mosquito/, '🕯️'],
+    [/personal|skin|shampoo|beauty/, '🧴'],
+    [/station[ae]ry|school|notebook/, '✏️'],
+    [/vegetable/, '🥦'],
+    [/snack|chips|namkeen/, '🍿'],
+    [/chocolate|sweet/, '🍫'],
+    [/tea|coffee/, '☕'],
+    [/baby/, '🍼'],
+    [/fish/, '🐟'],
+    [/egg/, '🥚'],
+];
+
+export function shopCategoryIcon(name) {
+    const label = name.toLowerCase();
+    return shopIcons.find(([pattern]) => pattern.test(label))?.[1] ?? getCategoryIcon(name).emoji;
+}

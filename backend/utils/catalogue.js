@@ -45,11 +45,14 @@ async function cataloguePage(req, res) {
         if (inStock) filter.$or.push({ inStock: false });
     }
     const size = Number(limit);
+    const popular = req.query.popular === 'true' && !cursor && !exclude && !category && !q;
     const rows = [
         { $match: filter },
-        { $sort: { inStock: -1, _id: 1 } },
+        { $sort: popular
+            ? { inStock: -1, salesCount: -1, isFeatured: -1, _id: 1 }
+            : { inStock: -1, _id: 1 } },
     ];
-    if (!category && !q) rows.push({ $limit: size + 1 });
+    if (!category && !q) rows.push({ $limit: popular ? Math.min(size, 6) : size + 1 });
     rows.push(...resolveCategory());
     if (category) rows.push({ $match: { categoryLabel: category } });
     if (q) {

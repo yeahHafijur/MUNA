@@ -19,3 +19,30 @@ export const haversine = (lat1: number, lon1: number, lat2: number, lon2: number
     const a = Math.sin(dLat / 2) ** 2 + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 };
+
+// Product categories use the merchant image first and a label-specific icon otherwise.
+const shopIcons: [RegExp, string][] = [
+    [/atta|rice|daal|dal\b|grain|flour/, '🌾'],
+    [/bakery|biscuit|bread|cookie/, '🍪'],
+    [/clean|detergent|laundry/, '🧹'],
+    [/cold drink|juice|beverage|soda/, '🧃'],
+    [/colgate|tooth|brush|oral care/, '🪥'],
+    [/dairy|milk|curd|paneer/, '🥛'],
+    [/dry fruit|dried fruit|nuts|almond/, '🥜'],
+    [/masala|spice|oil/, '🌶️'],
+    [/maxo|killer|candle|mosquito/, '🕯️'],
+    [/personal|skin|shampoo|beauty/, '🧴'],
+    [/station[ae]ry|school|notebook/, '✏️'],
+    [/vegetable/, '🥦'],
+    [/snack|chips|namkeen/, '🍿'],
+    [/chocolate|sweet/, '🍫'],
+    [/tea|coffee/, '☕'],
+    [/baby/, '🍼'],
+    [/fish/, '🐟'],
+    [/egg/, '🥚'],
+];
+
+export function shopCategoryIcon(name: string) {
+    const label = name.toLowerCase();
+    return shopIcons.find(([pattern]) => pattern.test(label))?.[1] ?? getCategoryIcon(name).emoji;
+}

@@ -565,3 +565,9 @@
     .sd-prod-grid { grid-template-columns: repeat(4, 1fr); }
     .sd-cat-grid { grid-template-columns: repeat(4, 1fr); }
 }
+
+.sd-cat-card { text-align: left; align-items: flex-start; }
+.sd-popular > div:last-child { padding-inline: 16px; scroll-padding-inline: 16px; }
+@media (min-width: 768px) {
+    .sd-popular > div:last-child { padding-inline: 32px; scroll-padding-inline: 32px; }
+}

@@ -22,7 +22,8 @@ const Product = require("../models/Product");
 const MasterProduct = require("../models/MasterProduct");
 const ItemCategory = require("../models/ItemCategory");
 const Order = require("../models/Order");
-const models = [User, Shop, Product, MasterProduct, ItemCategory, Order];
+const Feedback = require('../models/VendorFeedback');
+const models = [Feedback, User, Shop, Product, MasterProduct, ItemCategory, Order];
 let server,
   baseUrl,
   closeDatabase,
@@ -505,6 +506,29 @@ describe("Connected vendor workspace", { concurrency: false }, () => {
     assert.equal(updated.deliverySettings.maxRange, 8);
     assert.equal(updated.deliverySettings.minOrderAmount, 125);
     assert.equal(updated.deliverySettings.minimumCharge, 0);
+  });
+  it('keeps editable feedback private to the customer and the correct vendor after delivery', async () => {
+    const path = '/api/shops/' + shop.id + '/feedback';
+    const write = body => request(customer, path, 'PUT', body);
+    assert.equal((await request(null, path)).status, 401);
+    await order({ status: 'pending' });
+    assert.equal((await write({ rating: 5 })).status, 403);
+    await order({ status: 'delivered' });
+    assert.equal((await request(customer, path)).body.eligible, true);
+    assert.equal((await write({ rating: 3, productId: shop.id })).status, 400);
+    assert.equal((await write({ rating: 6 })).status, 400);
+    assert.equal((await write({ rating: 4, comment: 'a'.repeat(501) })).status, 400);
+    assert.equal((await write({ rating: 3, comment: 'Late delivery' })).status, 200);
+    assert.equal((await write({ rating: 4, comment: '  Helpful staff  ' })).status, 200);
+    assert.equal((await request(other, path)).status, 404);
+    assert.equal((await request(vendor, path, 'PUT', { rating: 5 })).status, 403);
+    const { entries } = (await request(vendor, path)).body;
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].comment, 'Helpful staff');
+    assert.equal(entries[0].rating, 4);
+    assert.equal(entries[0].customerId, undefined);
+    assert.equal((await request(customer, path)).body.feedback.rating, 4);
+    assert.equal((await request(customer, '/api/shops/' + otherShop.id + '/feedback')).body.eligible, false);
   });
   it("validates opening schedules and delivery rules without changing platform suspension", async () => {
     for (const schedule of [

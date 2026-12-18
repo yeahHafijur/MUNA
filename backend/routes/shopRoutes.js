@@ -5,6 +5,9 @@ const { getAllShops, getAllShopsForAdmin, getShopById, createShop, updateShop, g
 const { protect, authorize } = require("../middleware/authMiddleware");
 const upload = require("../middleware/uploadMiddleware");
 const { validateUploadedImages } = upload;
+const vendorFeedback = require('../controllers/vendorFeedbackController');
+router.get('/:id/feedback', protect, authorize('customer', 'vendor'), vendorFeedback);
+router.put('/:id/feedback', protect, authorize('customer'), vendorFeedback);
 
 router.get("/admin/all", protect, authorize("super_admin"), getAllShopsForAdmin);
 router.get("/", getAllShops);

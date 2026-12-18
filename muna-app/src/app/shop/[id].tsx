@@ -1,3 +1,5 @@
+import { shopCategoryIcon } from '@/utils/homeUtils';
+import VendorFeedback from '@/components/VendorFeedback';
 import { useCatalogue } from '@/hooks/useCatalogue';
 import { ShopStatus } from '@/components/ShopCard';
 // @ts-nocheck
@@ -276,7 +278,7 @@ export default function ShopDetailScreen() {
                                         className={`px-4 py-1.5 rounded-full border ${selectedCategory === cat ? 'bg-slate-900 border-slate-900' : 'bg-white border-slate-200'}`}
                                     >
                                         <Text className={`text-[13px] font-bold ${selectedCategory === cat ? 'text-white' : 'text-slate-600'}`}>
-                                            {cat} ({count})
+                                            {shopCategoryIcon(cat)} {cat} ({count})
                                         </Text>
                                     </TouchableOpacity>
                                 );
@@ -299,7 +301,7 @@ export default function ShopDetailScreen() {
                             {featuredProducts.length > 0 && (
                                 <View className="mb-8 -mx-4">
                                     <View className="flex-row items-center justify-between mb-4 px-5">
-                                        <Text className="text-[17px] font-black text-slate-900 tracking-tight">Popular Items</Text>
+                                        <Text className="text-[17px] font-black text-slate-900 tracking-tight">Popular products</Text>
                                         <TouchableOpacity onPress={() => setSelectedCategory('All')}>
                                             <Text className="text-[12px] font-bold text-amber-600">See All</Text>
                                         </TouchableOpacity>
@@ -368,7 +370,7 @@ export default function ShopDetailScreen() {
                                                 </>
                                             ) : (
                                                 <View className="flex-1 justify-center items-center p-3">
-                                                    <Text className="text-3xl mb-1.5 opacity-80">🏷</Text>
+                                                    <Text className="text-3xl mb-1.5 opacity-80">{shopCategoryIcon(cat)}</Text>
                                                     <Text className="text-slate-900 font-black text-[14px] text-center leading-tight tracking-tight" numberOfLines={2}>{cat}</Text>
                                                     <Text className="text-slate-500 font-bold text-[10px] uppercase tracking-wider mt-1">{count} items</Text>
                                                 </View>
@@ -411,6 +413,7 @@ export default function ShopDetailScreen() {
                         </Text>
                     </TouchableOpacity>
                 )}
+                {selectedCategory === null && !searchQuery && <VendorFeedback shop={shop} key={id} />}
                 <View className="h-28" />
             </Animated.ScrollView>
 

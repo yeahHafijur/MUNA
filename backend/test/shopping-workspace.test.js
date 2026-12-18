@@ -121,6 +121,17 @@ describe('Cart and search workspace', { concurrency: false }, () => {
         assert.ok(related.body.items.every(row => row._id !== product.id));
         assert.equal((await request('/api/products/' + shop.id)).body.length, 52);
     });
+    it('ranks popular items across the full shop without changing the category totals', async () => {
+        await Product.insertMany(Array.from({ length: 30 }, (_, i) => ({
+            name: 'Tea ' + i, price: 15, category: 'Tea', shopId: shop.id, salesCount: i,
+            isHidden: i === 29, inStock: i !== 28,
+        })));
+        const result = await request('/api/products/' + shop.id + '?paginated=true&popular=true');
+        assert.equal(result.body.items.length, 6);
+        assert.equal(result.body.items[0].name, 'Tea 27');
+        assert.equal(result.body.nextCursor, null);
+        assert.deepEqual(result.body.counts, { Tea: 29, Dairy: 1 });
+    });
     it('rejects invalid pagination and hides suspended catalogues', async () => {
         const url = '/api/products/' + shop.id + '?paginated=true';
         for (const suffix of ['&limit=0', '&limit=25', '&cursor=bad', '&exclude=invalid', '&q=a&q=b']) {

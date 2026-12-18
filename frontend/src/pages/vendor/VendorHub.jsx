@@ -1,3 +1,4 @@
+import VendorFeedback from '../../components/shop/VendorFeedback';
 import { Link, useOutletContext } from "react-router-dom";
 import {
   ArrowRight,
@@ -138,6 +139,7 @@ export default function VendorHub() {
           </Link>
         </div>
       </section>
+      <VendorFeedback shop={shop} inbox />
     </>
   );
 }

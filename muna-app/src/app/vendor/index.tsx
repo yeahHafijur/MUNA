@@ -1,3 +1,4 @@
+import VendorFeedback from '@/components/VendorFeedback';
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Switch, Modal, TextInput, Platform, Alert, ActivityIndicator, AppState, AppStateStatus } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -215,6 +216,7 @@ export default function VendorHub() {
                         />
                     </View>
 
+                    <VendorFeedback shop={shop} inbox />
                     <Text className="text-[13px] font-bold text-slate-500 mb-2 ml-1">ACCOUNT</Text>
                     <View className="bg-white rounded-2xl border border-slate-100 mb-6 overflow-hidden">
                         <NavigationRow 

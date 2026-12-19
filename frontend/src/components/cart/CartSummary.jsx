@@ -1,9 +1,9 @@
-import { Banknote } from 'lucide-react';
+import { Banknote, Receipt } from 'lucide-react';
 import { money } from '../../utils/shopping';
 export default function CartSummary({ quote, refreshing }) {
     return (
         <aside className="checkout-aside">
-            <h2>Order summary</h2>
+            <h2><span><Receipt size={17} /></span>Order summary</h2>
             <div className="checkout-bill">
                 <div>
                     <span>Items total</span>
@@ -17,7 +17,7 @@ export default function CartSummary({ quote, refreshing }) {
                         {refreshing
                             ? '—'
                             : quote?.deliveryFee == null
-                              ? 'Select address'
+                              ? quote?.deliveryError ? 'Unavailable' : 'Choose address'
                               : quote.deliveryFee === 0
                                 ? 'Free'
                                 : money(quote.deliveryFee)}

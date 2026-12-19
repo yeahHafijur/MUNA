@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { MapPin } from 'lucide-react-native';
 import type { Destination } from '@/hooks/useDestination';
@@ -6,29 +6,31 @@ import LocationPickerModal from '@/components/home/LocationPickerModal';
 
 type Props = {
     destination?: Destination | null;
+    visible: boolean;
+    setVisible: (value: boolean) => void;
     busy: boolean;
     quoting: boolean;
     error: string;
     retry: () => void;
 };
 
-export default function CartLocation({ destination, busy, quoting, error, retry }: Props) {
-    const [visible, setVisible] = useState(false);
+export default function CartLocation({ visible, setVisible, destination, busy, quoting, error, retry }: Props) {
     return (
-        <View className="bg-white rounded-3xl p-5 mb-5 gap-3 border border-slate-100">
+        <View className="bg-white rounded-2xl p-4 mb-4 gap-3 border border-slate-200">
             <View className="flex-row gap-2 items-center">
-                <MapPin size={18} color="#b45309" />
-                <Text className="font-bold text-slate-900">Deliver to</Text>
+                <View className="bg-amber-50 rounded-xl p-2"><MapPin size={17} color="#a35a00" /></View>
+                <Text className="flex-1 font-bold text-base text-slate-900">Delivery address</Text>
+                <TouchableOpacity disabled={busy} className="border border-slate-200 rounded-xl px-3 py-2" onPress={() => setVisible(true)}>
+                    <Text className="font-semibold text-emerald-800">{destination ? 'Change' : 'Choose'}</Text>
+                </TouchableOpacity>
             </View>
+            {!destination && <Text className="text-slate-600">Search a village, town or PIN</Text>}
             {destination && <Text className="font-semibold">{destination.label}</Text>}
             {!!destination?.address && destination.address !== destination.label &&
                 <Text className="text-slate-600">{destination.address}</Text>}
             {quoting && <Text>Checking delivery…</Text>}
             {!!error && <Text className="text-red-700">{error}</Text>}
             {!!error && <Text className="font-bold text-emerald-800" onPress={retry}>Retry delivery check</Text>}
-            <TouchableOpacity disabled={busy} className="bg-amber-50 rounded-xl p-3" onPress={() => setVisible(true)}>
-                <Text className="font-semibold text-amber-900">{destination ? 'Change delivery location' : 'Choose delivery location'}</Text>
-            </TouchableOpacity>
             <LocationPickerModal visible={visible} onClose={() => setVisible(false)} />
         </View>
     );

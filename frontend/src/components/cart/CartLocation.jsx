@@ -2,6 +2,7 @@ import { Check, MapPin, X, RefreshCw } from 'lucide-react';
 import { money } from '../../utils/shopping';
 
 export default function CartLocation({
+    children,
     user,
     point,
     locating,
@@ -21,27 +22,42 @@ export default function CartLocation({
     return (
         <section className="checkout-section">
             <h2>
-                <span>2</span>Delivery address
+                <span><MapPin size={17} /></span>Delivery address
             </h2>
-            {!!user?.savedLocations?.length && (
-                <div className="checkout-addresses">
-                    {user.savedLocations.map((location) => (
-                        <button
-                            type="button"
-                            key={location._id}
-                            disabled={busy}
-                            aria-pressed={point?.savedId === location._id}
-                            onClick={() => onSaved(location)}
-                        >
-                            <MapPin size={14} />
-                            {location.name}
-                        </button>
-                    ))}
+            <div className="cart-destination">
+                <div>
+                    <strong>{point?.label || (point ? 'Selected location' : 'Where should we deliver?')}</strong>
+                    {point && quote?.deliveryFee != null && !quote.deliveryError && (
+                        <p className="shopping-open"><Check size={14} /> {quote.distance} km &middot; {money(quote.deliveryFee)} delivery</p>
+                    )}
+                    {!point && <p>Search a village, town or PIN</p>}
                 </div>
+                <button type="button" className="shopping-button" disabled={busy || locating} onClick={onMap}>
+                    {point ? 'Change' : 'Choose'}
+                </button>
+            </div>
+            {!!user?.savedLocations?.length && (
+                <details className="cart-alternatives">
+                    <summary>Saved addresses</summary>
+                    <div className="checkout-addresses">
+                        {user.savedLocations.map((location) => (
+                            <button
+                                type="button"
+                                key={location._id}
+                                disabled={busy}
+                                aria-pressed={point?.savedId === location._id}
+                                onClick={() => onSaved(location)}
+                            >
+                                <MapPin size={14} />
+                                {location.name}
+                            </button>
+                        ))}
+                    </div>
+                </details>
             )}
             <button
                 type="button"
-                className="shopping-button"
+                className="cart-save-link"
                 disabled={busy || locating}
                 onClick={onGPS}
             >
@@ -56,21 +72,7 @@ export default function CartLocation({
                       ? 'Refresh GPS location'
                       : 'Use current GPS location'}
             </button>
-            <button type="button" className="shopping-button" disabled={busy || locating} onClick={onMap}>
-                Search area or choose on map
-            </button>
-            {point && (
-                <div className="checkout-location-line">
-                    <span>{point.label || 'Selected location'}</span>
-                    {quote?.deliveryFee != null && !quote.deliveryError && (
-                        <span className="shopping-open">
-                            <Check size={14} style={{ display: 'inline' }} />{' '}
-                            {quote.distance} km · {money(quote.deliveryFee)}{' '}
-                            delivery
-                        </span>
-                    )}
-                </div>
-            )}
+            {point && children}
             {locationError && (
                 <p className="checkout-note error" role="alert">
                     {locationError}
@@ -80,6 +82,11 @@ export default function CartLocation({
                 <p className="checkout-note error" role="alert">
                     {quote.deliveryError}
                 </p>
+            )}
+            {user && point && !point.savedId && !showSavePrompt && (
+                <button type="button" className="cart-save-link" disabled={busy} onClick={() => setShowSavePrompt(true)}>
+                    Save this address
+                </button>
             )}
             {user && point && !point.savedId && showSavePrompt && (
                 <div className="checkout-save">

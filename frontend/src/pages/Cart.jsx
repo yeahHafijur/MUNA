@@ -3,7 +3,7 @@ import LocationPickerModal from '../components/home/LocationPickerModal';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, RefreshCw, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, RefreshCw, ShoppingBag, Users, MessageSquare, ChevronDown } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -19,6 +19,7 @@ import {
 } from '../utils/accountWorkspace';
 import { money } from '../utils/shopping';
 import '../components/shopping/shopping.css';
+import './Cart.css';
 
 function CartFrame({ children, shopId, shopName }) {
     return (
@@ -153,6 +154,8 @@ function Checkout() {
         locked = loading || uncertain;
     const authenticated = !!user && sessionStatus === 'authenticated',
         eligibleRole = user && ['customer', 'vendor'].includes(user.role);
+    const recipientReady = !other || (recipient.name.trim() && /^[6-9]\d{9}$/.test(recipient.phone));
+    const phoneReady = user?.phone || /^\d{10}$/.test(phone);
     const canOrder =
         authenticated &&
         eligibleRole &&
@@ -162,8 +165,7 @@ function Checkout() {
                 !preview.isError &&
                 !locating &&
                 !savingLocation &&
-                (!other || (recipient.name.trim() && /^[6-9]\d{9}$/.test(recipient.phone))) &&
-                (user.phone || /^\d{10}$/.test(phone))));
+                recipientReady && phoneReady));
     const selectPoint = (value) => {
         gpsRequest.current?.abort();
         setLocating(false);
@@ -352,27 +354,28 @@ function Checkout() {
                             setLocationName={setLocationName}
                             savingLocation={savingLocation}
                             onSave={saveLocation}
-                        />
+                        >
+                                <label className="checkout-field">
+                                    House / landmark (optional)
+                                    <input
+                                        autoComplete="street-address"
+                                        maxLength={1000}
+                                        value={address}
+                                        disabled={locked}
+                                        onChange={(event) =>
+                                            setAddress(event.target.value)
+                                        }
+                                        placeholder="House number, lane or landmark"
+                                    />
+                                </label>
+                        </CartLocation>
                         <section className="checkout-section">
                             <h2>
-                                <span>3</span>Delivery details
+                                <span><Users size={17} /></span>Who will receive the order?
                             </h2>
-                            <label className="checkout-field">
-                                House / landmark (optional)
-                                <input
-                                    autoComplete="street-address"
-                                    maxLength={1000}
-                                    value={address}
-                                    disabled={locked}
-                                    onChange={(event) =>
-                                        setAddress(event.target.value)
-                                    }
-                                    placeholder="House number, lane or landmark"
-                                />
-                            </label>
-                            <fieldset className="my-4" disabled={locked}>
-                                <legend className="font-bold mb-2">Who will receive the order?</legend>
-                                <div className="flex flex-wrap gap-4">
+                            <fieldset className="cart-recipient" disabled={locked}>
+                                <legend className="sr-only">Who will receive the order?</legend>
+                                <div className="cart-options">
                                     <label><input type="radio" name="recipient" checked={!other} onChange={() => setOther(false)} /> Myself</label>
                                     <label><input type="radio" name="recipient" checked={other} onChange={() => setOther(true)} /> Someone else</label>
                                 </div>
@@ -410,19 +413,25 @@ function Checkout() {
                                     />
                                 </label>
                             )}
-                            <label className="checkout-field">
-                                Delivery instructions (optional)
-                                <textarea
-                                    maxLength={2000}
-                                    rows={2}
-                                    value={instructions}
-                                    disabled={locked}
-                                    onChange={(event) =>
-                                        setInstructions(event.target.value)
-                                    }
-                                    placeholder="Call when near"
-                                />
-                            </label>
+                            <details className="cart-note">
+                                <summary><MessageSquare size={16} />
+                                    {instructions.trim() ? 'Edit delivery note' : 'Add delivery note'}
+                                    <ChevronDown size={16} />
+                                </summary>
+                                <label className="checkout-field">
+                                    Delivery instructions (optional)
+                                    <textarea
+                                        maxLength={2000}
+                                        rows={2}
+                                        value={instructions}
+                                        disabled={locked}
+                                        onChange={(event) =>
+                                            setInstructions(event.target.value)
+                                        }
+                                        placeholder="Call when near"
+                                    />
+                                </label>
+                            </details>
                         </section>
                         {(error || uncertain) && (
                             <p className="checkout-note error" role="alert">
@@ -460,18 +469,22 @@ function Checkout() {
             <footer className="checkout-footer">
                 <div>
                     <strong>
-                        {refreshing || quote?.total == null
+                        {refreshing || quote?.subtotal == null
                             ? '—'
-                            : money(quote.total)}
+                            : money(quote.total ?? quote.subtotal)}
                     </strong>
                     <p>
                         {refreshing
                             ? 'Updating total...'
                             : !point
-                              ? 'Select a delivery address'
+                              ? 'Subtotal before delivery'
                               : quote?.deliveryError
-                                ? 'Choose another delivery address'
-                                : 'Cash on delivery'}
+                                ? 'Check delivery address'
+                                : !recipientReady
+                                  ? 'Complete recipient details'
+                                  : user && !phoneReady
+                                    ? 'Enter your phone number'
+                                    : quote?.total == null ? 'Subtotal before delivery' : 'Cash on delivery'}
                     </p>
                 </div>
                 {!user ? (
@@ -483,7 +496,7 @@ function Checkout() {
                         Sign in to order
                         <ArrowRight size={16} />
                     </Link>
-                ) : !point && !uncertain ? (
+                ) : (!point || quote?.deliveryError) && !uncertain ? (
                     <button
                         className="shopping-button primary"
                         disabled={locating || loading || savingLocation}
@@ -491,7 +504,7 @@ function Checkout() {
                     >
                         {locating
                             ? 'Getting location...'
-                            : 'Add delivery location'}
+                            : point ? 'Change address' : 'Choose address'}
                     </button>
                 ) : (
                     <button

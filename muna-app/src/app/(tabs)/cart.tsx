@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, TextInput, Modal } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, ShoppingBag, MessageSquare } from 'lucide-react-native';
+import { ArrowLeft, ShoppingBag, MessageSquare, Users, ChevronDown } from 'lucide-react-native';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/api/api';
@@ -24,6 +24,8 @@ function Checkout() {
     const { user, token, login } = useAuth();
 
     const { destination: gpsLocation, ready } = useDestination();
+    const [noteOpen, setNoteOpen] = useState(false);
+    const [picker, setPicker] = useState(false);
     const [other, setOther] = useState(false);
     const [recipientName, setRecipientName] = useState('');
     const [recipientPhone, setRecipientPhone] = useState('');
@@ -76,7 +78,7 @@ function Checkout() {
         setLoading(true);
         try {
             const finalTotal = getTotal() + (deliveryFee || 0);
-            
+
             const orderData = {
                 shopId: cartShopId,
                 items: cartItems.map(item => ({
@@ -105,7 +107,7 @@ function Checkout() {
                 fingerprint, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
             };
             await api.post('/api/orders', orderData, { headers: { 'Idempotency-Key': orderRequest.current.key } });
-            
+
             clearCart();
             Alert.alert('Order Placed!', 'Your order has been placed successfully.', [
                 { text: 'View Orders', onPress: () => router.push('/orders') }
@@ -126,9 +128,9 @@ function Checkout() {
         }
         setSavingPhone(true);
         try {
-            const res = await api.put('/api/user/profile', { 
-                name: user.name || 'User', 
-                phone: phoneNumber.replace(/\D/g, '') 
+            const res = await api.put('/api/user/profile', {
+                name: user.name || 'User',
+                phone: phoneNumber.replace(/\D/g, '')
             });
             await login(res.data.user, token!);
             setShowPhoneModal(false);
@@ -152,7 +154,7 @@ function Checkout() {
                 <Text className="text-[14px] font-semibold text-slate-500 mb-8 text-center leading-relaxed max-w-[250px]">
                     Looks like you haven't added anything to your cart yet.
                 </Text>
-                <TouchableOpacity 
+                <TouchableOpacity
                     onPress={() => router.push('/')}
                     className="w-full bg-emerald-600 px-6 py-4 rounded-2xl shadow-sm flex-row justify-center items-center active:bg-emerald-700"
                 >
@@ -169,36 +171,34 @@ function Checkout() {
                 <TouchableOpacity onPress={() => router.back()} className="p-1">
                     <ArrowLeft size={24} color="#0f172a" />
                 </TouchableOpacity>
-                <Text className="text-[18px] font-black text-slate-900">Checkout</Text>
+                <Text className="text-[18px] font-black text-slate-900">Your cart</Text>
             </View>
 
-            <ScrollView 
-                className="flex-1 px-4 pt-4" 
+            <ScrollView
+                className="flex-1 px-4 pt-4"
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingBottom: 120 }}
             >
-                <CartItems 
-                    cartItems={cartItems} 
-                    updateQuantity={updateQuantity} 
-                    removeFromCart={removeFromCart} 
+                <CartItems busy={loading}
+                    cartItems={cartItems}
+                    updateQuantity={updateQuantity}
+                    removeFromCart={removeFromCart}
                 />
 
-                <CartSummary 
-                    cartTotal={getTotal()}
-                    deliveryFee={deliveryFee}
-                />
-
-                <CartLocation destination={gpsLocation} busy={loading || !ready} quoting={quote.isFetching}
+                <CartLocation visible={picker} setVisible={setPicker} destination={gpsLocation} busy={loading || !ready} quoting={quote.isFetching}
                     error={quote.isError ? (quote.error as any)?.response?.data?.message || 'Delivery check failed.' : ''}
                     retry={() => quote.refetch()} />
 
-                <View className="bg-white rounded-3xl p-5 mb-5 gap-3 border border-slate-100">
-                    <Text className="font-bold text-slate-900">Who will receive the order?</Text>
+                <View className="bg-white rounded-2xl p-4 mb-4 gap-3 border border-slate-200">
+                    <View className="flex-row items-center gap-2">
+                        <View className="bg-amber-50 rounded-xl p-2"><Users size={17} color="#a35a00" /></View>
+                        <Text className="flex-1 text-base font-bold text-slate-900">Who will receive the order?</Text>
+                    </View>
                     <View className="flex-row gap-2">
                         {[false, true].map(value => (
                             <TouchableOpacity key={String(value)} disabled={loading} accessibilityRole="radio"
                                 accessibilityState={{ checked: other === value }} onPress={() => setOther(value)}
-                                className={other === value ? 'rounded-xl bg-amber-100 p-3' : 'rounded-xl bg-slate-100 p-3'}>
+                                className={other === value ? 'flex-1 items-center rounded-xl bg-emerald-50 border border-emerald-600 py-3' : 'flex-1 items-center rounded-xl border border-slate-200 py-3'}>
                                 <Text className="font-semibold">{value ? 'Someone else' : 'Myself'}</Text>
                             </TouchableOpacity>
                         ))}
@@ -210,15 +210,13 @@ function Checkout() {
                             editable={!loading} keyboardType="phone-pad" value={recipientPhone} onChangeText={v => setRecipientPhone(v.replace(/\D/g, ''))} />
                         <Text className="text-slate-600">The vendor can call the recipient. Share the delivery OTP from My Orders when the order arrives.</Text>
                     </>}
-                </View>
-
-                {/* Instructions Input */}
-                <View className="bg-white rounded-3xl p-5 mb-5 shadow-sm border border-slate-100">
-                    <View className="flex-row items-center gap-2 mb-3">
-                        <MessageSquare size={18} color="#0f172a" />
-                        <Text className="text-[15px] font-black text-slate-900">Add Instructions</Text>
-                    </View>
-                    <TextInput
+                    <TouchableOpacity onPress={() => setNoteOpen(!noteOpen)} accessibilityRole="button"
+                        accessibilityState={{ expanded: noteOpen }} className="border-t border-slate-100 pt-3 flex-row items-center gap-2">
+                        <MessageSquare size={16} color="#146342" />
+                        <Text className="flex-1 font-semibold text-emerald-800">{instructions.trim() ? 'Edit delivery note' : 'Add delivery note'}</Text>
+                        <ChevronDown size={18} color="#146342" style={{ transform: [{ rotate: noteOpen ? '180deg' : '0deg' }] }} />
+                    </TouchableOpacity>
+                    {noteOpen && <TextInput editable={!loading}
                         className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-[14px] text-slate-900 font-medium"
                         placeholder="Any special request for the shop? (Optional)"
                         placeholderTextColor="#94a3b8"
@@ -227,34 +225,40 @@ function Checkout() {
                         textAlignVertical="top"
                         value={instructions}
                         onChangeText={setInstructions}
-                    />
+                    />}
                 </View>
+
+                <CartSummary
+                    cartTotal={getTotal()}
+                    deliveryFee={deliveryFee}
+                    pendingLabel={!gpsLocation ? 'Choose address' : quote.isError ? 'Unavailable' : 'Checking…'}
+                />
             </ScrollView>
 
             {/* Bottom Checkout Bar */}
             <View className="absolute bottom-0 left-0 right-0 bg-white border-t border-slate-100 p-4 shadow-lg flex-row items-center justify-between pb-8">
                 <View>
-                    <Text className="text-[12px] font-semibold text-slate-500 mb-0.5">Total to pay</Text>
+                    <Text className="text-[12px] font-semibold text-slate-500 mb-0.5">{locationReady ? 'Cash on delivery' : 'Items subtotal'}</Text>
                     <Text className="text-[20px] font-black text-slate-900 leading-none">
-                        ₹{getTotal() + (deliveryFee || 0)}
+                        ₹{Number((getTotal() + (deliveryFee ?? 0)).toFixed(2))}
                     </Text>
                 </View>
-                <TouchableOpacity 
-                    onPress={handleCheckout}
-                    disabled={loading || !locationReady}
-                    className={`h-12 px-8 rounded-xl flex-row items-center justify-center shadow-sm
-                    ${loading || !locationReady ? 'bg-slate-200' : 'bg-emerald-600'}`}
+                <TouchableOpacity
+                    onPress={() => locationReady ? handleCheckout() : setPicker(true)}
+                    disabled={loading || !ready || quote.isFetching}
+                    className={`h-12 px-4 rounded-xl flex-row items-center justify-center shadow-sm
+                    ${loading || !ready || quote.isFetching ? 'bg-slate-200' : 'bg-amber-400'}`}
                 >
                     {loading ? (
                         <ActivityIndicator size="small" color="#ffffff" />
                     ) : (
-                        <Text className={`text-[15px] font-black ${loading || !locationReady ? 'text-slate-400' : 'text-white'}`}>
-                            Place Order (COD)
+                        <Text className={`text-[15px] font-black ${loading || !ready || quote.isFetching ? 'text-slate-400' : 'text-slate-900'}`}>
+                            {quote.isFetching ? 'Checking…' : !gpsLocation ? 'Choose address' : !locationReady ? 'Change address' : user ? 'Place order' : 'Sign in to order'}
                         </Text>
                     )}
                 </TouchableOpacity>
             </View>
-            
+
             {/* Phone Number Modal */}
             <Modal visible={showPhoneModal} transparent animationType="fade">
                 <View className="flex-1 bg-black/60 items-center justify-center px-4">
@@ -268,10 +272,10 @@ function Checkout() {
                                 We need your phone number to coordinate the delivery for your first order.
                             </Text>
                         </View>
-                        
+
                         <View className="mb-6">
                             <Text className="text-[12px] font-bold text-slate-500 uppercase tracking-widest mb-2 ml-1">Mobile Number</Text>
-                            <TextInput 
+                            <TextInput
                                 className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-[16px] text-slate-900 font-bold tracking-wider"
                                 placeholder="10-digit mobile number"
                                 placeholderTextColor="#94a3b8"
@@ -284,14 +288,14 @@ function Checkout() {
                         </View>
 
                         <View className="flex-row gap-3">
-                            <TouchableOpacity 
+                            <TouchableOpacity
                                 onPress={() => setShowPhoneModal(false)}
                                 disabled={savingPhone}
                                 className="flex-1 py-4 bg-slate-100 rounded-xl items-center"
                             >
                                 <Text className="text-slate-600 font-bold text-[15px]">Cancel</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity 
+                            <TouchableOpacity
                                 onPress={handleSavePhone}
                                 disabled={savingPhone}
                                 className="flex-1 py-4 bg-emerald-600 rounded-xl items-center flex-row justify-center gap-2"

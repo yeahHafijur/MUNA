@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Trash2, Plus } from 'lucide-react';
+import { Trash2, Plus, ShoppingBag } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import QuantityControl from '../shopping/QuantityControl';
 import { money } from '../../utils/shopping';
@@ -19,17 +19,17 @@ export default function CartItems({
         <section className="checkout-section">
             <div className="checkout-section-heading">
                 <h2>
-                    <span>1</span>Your items
+                    <span><ShoppingBag size={17} /></span>Your items <small>({cartItems.reduce((sum, item) => sum + item.quantity, 0)})</small>
                 </h2>
                 <button
                     type="button"
-                    className="shopping-icon"
+                    className="cart-clear"
                     title="Clear cart"
                     aria-label="Clear cart"
                     disabled={busy}
                     onClick={onClearConfirm}
                 >
-                    <Trash2 size={17} />
+                    Clear cart
                 </button>
             </div>
             {cartItems.map((item) => {
@@ -94,7 +94,7 @@ export default function CartItems({
                 );
             })}
             <Link
-                className="shopping-button"
+                className="cart-more"
                 to={'/shop/' + cartShopId}
                 aria-disabled={busy}
                 onClick={(event) => {

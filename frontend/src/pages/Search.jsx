@@ -1,3 +1,5 @@
+import VoiceButton from '../components/VoiceButton';
+import { useVoiceSearch } from '../hooks/useVoiceSearch';
 import { usePreferences } from '../hooks/usePreferences';
 import LocationPickerModal from '../components/home/LocationPickerModal';
 import { useDestination } from '../hooks/useDestination';
@@ -113,6 +115,10 @@ export default function Search() {
     const data = results.data,
         count = cartItems.reduce((n, row) => n + row.quantity, 0);
     const change = (changes) => setParams(updateParams(params, changes));
+    const voice = useVoiceSearch(q => {
+        setDraft(q);
+        input.current?.blur();
+    });
     const goPage = (key, value) => {
         const next = new URLSearchParams(params);
         next.set(key, value);
@@ -124,6 +130,7 @@ export default function Search() {
         if (result.error === 'DIFFERENT_SHOP_ERROR') setReplacePrompt(product);
     };
     const clear = () => {
+        voice.cancel();
         setDraft('');
         change({ q: '' });
         input.current?.focus();
@@ -155,7 +162,7 @@ export default function Search() {
                         autoComplete="off"
                         maxLength={100}
                         value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
+                        onChange={(event) => { voice.cancel(); setDraft(event.target.value); }}
                         placeholder={t('Search products, shops…')}
                     />
                     {draft && (
@@ -169,8 +176,10 @@ export default function Search() {
                             <X size={17} />
                         </button>
                     )}
+                    <VoiceButton voice={voice} />
                 </form>
             </header>
+            {voice.status && <p role="status" className="px-5 py-2 text-sm text-emerald-900 bg-emerald-50 break-words">{voice.status}</p>}
             <button type="button" onClick={() => setShowPicker(true)}
                 className="w-full text-left text-sm text-amber-900 bg-amber-50 px-5 py-3 font-semibold truncate">
                 Deliver to · {destination?.label || 'Choose location'} ▾

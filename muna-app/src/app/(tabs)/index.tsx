@@ -204,7 +204,6 @@ export default function HomeScreen() {
 
         {preferencesReady && <PromoBanners banners={lowData ? topBanners.slice(0, 1) : topBanners} />}
             <ShopByCategory categoryList={categoryList} activeCategory={activeCategory}
-              setActiveCategory={setActiveCategory} showAllCategories={showAllCategories}
               setShowAllCategories={setShowAllCategories} userLocation={userLocation ?? null} />
             <Bestsellers title={t('Frequently Ordered')} featuredProducts={frequent}/>
             <Bestsellers title={t('Popular Near You')} featuredProducts={featuredProducts}/>

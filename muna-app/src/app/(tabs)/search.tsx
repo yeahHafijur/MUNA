@@ -1,3 +1,5 @@
+import VoiceButton from '@/components/VoiceButton';
+import { useVoiceSearch } from '@/hooks/useVoiceSearch';
 import { usePreferences } from '../../hooks/usePreferences';
 import LocationPickerModal from '@/components/home/LocationPickerModal';
 import { useDestination } from '@/hooks/useDestination';
@@ -49,6 +51,7 @@ export default function SearchScreen() {
 
     const [showPicker, setShowPicker] = useState(false);
     const [query, setQuery] = useState(params.q ? String(params.q) : '');
+    const voice = useVoiceSearch(setQuery);
     const [debouncedQuery, setDebouncedQuery] = useState(query);
 
     useEffect(() => {
@@ -186,7 +189,7 @@ export default function SearchScreen() {
                 <TouchableOpacity onPress={() => router.back()} className="p-1">
                     <ArrowLeft size={24} color="#0f172a" />
                 </TouchableOpacity>
-                <View className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 h-11 flex-row items-center gap-2">
+                <View className="flex-1 bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-1 h-12 flex-row items-center gap-2">
                     <SearchIcon size={18} color="#94a3b8" />
                     <TextInput
                         ref={inputRef}
@@ -194,16 +197,19 @@ export default function SearchScreen() {
                         placeholder={t('Search products, shops…')}
                         placeholderTextColor="#94a3b8"
                         value={query}
-                        onChangeText={setQuery}
-                        autoFocus
+                        onChangeText={value => { voice.cancel(); setQuery(value); }}
+                        autoFocus={!params.q}
+                        maxLength={100}
                     />
                     {query.length > 0 && (
-                        <TouchableOpacity onPress={() => setQuery('')} className="p-1">
+                        <TouchableOpacity onPress={() => { voice.cancel(); setQuery(''); }} className="p-1">
                             <Text className="text-slate-400 font-bold text-xs">✕</Text>
                         </TouchableOpacity>
                     )}
+                    <VoiceButton voice={voice} />
                 </View>
             </View>
+            {!!voice.status && <Text accessibilityLiveRegion="polite" className="px-5 py-2 text-sm text-emerald-900 bg-emerald-50">{voice.status}</Text>}
 
             <TouchableOpacity className="px-5 py-3 bg-amber-50" onPress={() => setShowPicker(true)}>
                 <Text className="text-sm font-semibold text-amber-900" numberOfLines={1}>

@@ -1,55 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { Mic, Search, Square } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { usePreferences } from '../../hooks/usePreferences';
+import { useVoiceSearch } from '../../hooks/useVoiceSearch';
+import VoiceButton from '../VoiceButton';
 
 export default function GlobalSearchBar({ navigate }) {
-    const { t, locale } = usePreferences();
-    const session = useRef(null);
-    const [listening, setListening] = useState(false);
-    const [failed, setFailed] = useState(false);
-    useEffect(() => () => {
-        const active = session.current;
-        session.current = null;
-        active?.abort();
-    }, []);
-    function listen() {
-        if (session.current) return session.current.abort();
-        setFailed(false);
-        try {
-            const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            const voice = new Recognition();
-            session.current = voice;
-            voice.lang = locale;
-            voice.onresult = event => {
-                const q = event.results[0][0].transcript.trim().slice(0, 100);
-                if (q && voice === session.current) navigate('/search?q=' + encodeURIComponent(q));
-            };
-            voice.onerror = event => {
-                if (voice === session.current && event.error !== 'aborted') setFailed(true);
-            };
-            voice.onend = () => {
-                if (voice !== session.current) return;
-                setListening(false);
-                session.current = null;
-            };
-            voice.start();
-            setListening(true);
-        } catch {
-            session.current = null;
-            setListening(false);
-            setFailed(true);
-        }
-    }
+    const { t } = usePreferences();
+    const voice = useVoiceSearch(q => navigate('/search?q=' + encodeURIComponent(q)));
     return <div className="px-4 pt-2 max-w-3xl mx-auto">
-        <div className="flex items-center rounded-2xl border border-slate-200 shadow-sm bg-white">
-            <button onClick={() => navigate('/search')} className="flex flex-1 items-center gap-3 text-sm text-slate-600 text-left p-3.5">
-                <Search size={19}/>{t(listening ? 'Listening…' : 'Search products, shops…')}
+        <div className="flex items-center rounded-2xl border border-slate-200 shadow-sm bg-white pr-1">
+            <button onClick={() => { voice.cancel(); navigate('/search'); }}
+                className="flex flex-1 min-w-0 items-center gap-3 text-sm text-slate-600 text-left p-3.5">
+                <Search size={19} className="shrink-0" />
+                <span aria-live="polite" className="truncate">{voice.listening ? voice.status : t('Search products, shops…')}</span>
             </button>
-            <button className="border-l border-slate-200 px-4 py-3 text-emerald-800" onClick={listen}
-                aria-label={t('Voice search')} aria-pressed={listening}>
-                {listening ? <Square size={20}/> : <Mic size={20}/>}
-            </button>
+            <VoiceButton voice={voice} />
         </div>
-        {failed && <p role="status" className="text-xs pt-1">{t('Voice unavailable. Try typing.')}</p>}
+        {!voice.listening && voice.status && <p role="status" className="text-xs text-slate-700 pt-2">{voice.status}</p>}
     </div>;
 }

@@ -2,75 +2,68 @@ import React, { memo } from 'react';
 import { Pressable, Text, View, Linking } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { UserRound, Package, Store, Heart, ShieldCheck, Settings, Star } from 'lucide-react-native';
+import { usePreferences } from '../../hooks/usePreferences';
 
-const HomeFooter = () => {
+const links = [
+  ['My Account', '/profile', UserRound],
+  ['My Orders', '/orders', Package],
+  ['Daily Market', '/daily-market', Store],
+  ['Wishlist', '/wishlist', Heart],
+  ['Privacy Policy', '/privacy-policy', ShieldCheck],
+  ['Settings', '/settings', Settings],
+] as const;
+
+function HomeFooter() {
   const router = useRouter();
-
+  const { t } = usePreferences();
   return (
-    <View className="bg-slate-900 rounded-t-[32px] px-6 pt-8 pb-10 mt-2">
-      {/* Brand */}
-      <View className="flex-row items-center gap-3 mb-6">
-        <View className="w-10 h-10 bg-amber-400 rounded-xl flex items-center justify-center shadow-md overflow-hidden">
-          <Image source={require('../../../assets/images/icon.png')} style={{ width: 40, height: 40 }} contentFit="cover" />
+    <View className="mt-4 rounded-t-[28px] overflow-hidden bg-amber-50">
+      <View className="bg-amber-400 flex-row items-center gap-3 px-5 h-28">
+        <View className="absolute right-0 bottom-0 h-full w-[46%]">
+          <Svg width="100%" height="100%" viewBox="0 0 180 110" preserveAspectRatio="none">
+            <Circle cx="117" cy="43" r="31" fill="#ffeb98" />
+        <Path d="M0 100Q40 35 82 62T180 38V110H0Z" fill="#91b846" />
+        <Path d="M38 110Q82 70 180 46V110Z" fill="#328557" />
+        <Path d="M124 66V49H148V59Z" fill="#ffe6a4" />
+        <Path d="M119 50L132 38H144L153 50Z M133 62V54H139V61Z" fill="#084b38" />
+        <Path d="M0 88Q67 63 180 105V110H0Z" fill="#137556" />
+        <Path d="M40 110Q104 70 180 68V110Z" fill="#064e3b" />
+        <Path d="M66 110Q107 82 180 75M95 110Q135 87 180 85M132 110Q151 99 180 96" stroke="#339568" strokeWidth="3" fill="none" />
+        <Path d="M48 30q5 -4 10 1q4 -6 10 -4M69 17q4 -3 7 1q4 -5 8 -4" stroke="#064e3b" strokeWidth="2" strokeLinecap="round" fill="none" />
+          </Svg>
         </View>
+        <Image source={require('../../../assets/images/icon.png')} style={{ width: 44, height: 44, borderRadius: 12 }} />
         <View>
-          <Text className="text-[16px] font-black text-white tracking-tight">MUNA</Text>
-          <Text className="text-[10px] font-bold text-slate-500 tracking-wider uppercase">Delivery in Minutes</Text>
+          <Text className="text-2xl font-black tracking-tight text-emerald-950">MUNA</Text>
+          <Text className="text-xs font-bold text-emerald-950">Made in Assam</Text>
         </View>
       </View>
-
-      {/* Links Grid */}
-      <View className="flex-row flex-wrap mb-8">
-        <View className="w-1/2 gap-y-3 pr-2">
-          <Pressable onPress={() => router.push('/profile')}>
-            <Text className="text-[12px] font-bold text-slate-400">My Account</Text>
-          </Pressable>
-          <Pressable onPress={() => router.push('/daily-market')}>
-            <Text className="text-[12px] font-bold text-slate-400">Daily Market</Text>
-          </Pressable>
-          <Pressable onPress={() => router.push('/privacy-policy')}>
-            <Text className="text-[12px] font-bold text-slate-400">Privacy Policy</Text>
-          </Pressable>
+      <View className="px-4 pt-5 pb-10">
+        <View className="flex-row flex-wrap -mx-1">
+          {links.map(([label, path, Icon]) => (
+            <View key={path} className="w-1/2 p-1">
+              <Pressable accessibilityRole="button" onPress={() => router.push(path)}
+                className="flex-row items-center gap-2.5 min-h-12 px-3 py-2 rounded-2xl bg-white border border-amber-100 active:bg-amber-100">
+                <Icon size={18} color="#047857" />
+                <Text className="flex-1 text-[13px] font-bold text-emerald-950">{t(label)}</Text>
+              </Pressable>
+            </View>
+          ))}
         </View>
-        <View className="w-1/2 gap-y-3 pl-2">
-          <Pressable onPress={() => router.push('/orders')}>
-            <Text className="text-[12px] font-bold text-slate-400">My Orders</Text>
-          </Pressable>
-          <Pressable onPress={() => router.push('/wishlist')}>
-            <Text className="text-[12px] font-bold text-slate-400">Wishlist</Text>
-          </Pressable>
-          <Pressable onPress={() => router.push('/settings')}>
-            <Text className="text-[12px] font-bold text-slate-400">Settings</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Divider */}
-      <View className="h-px bg-slate-800 mb-5" />
-
-      {/* Bottom */}
-      <View className="items-center mb-8">
-        <Text className="text-[14px] font-black text-slate-300 tracking-widest mb-1">M U N A</Text>
-        <Text className="text-[11px] font-semibold text-slate-400">Proudly made in Assam ❤️</Text>
-      </View>
-
-      {/* App Download - Optional placeholder since this IS the app */}
-      <View className="bg-slate-800/50 rounded-2xl p-5 border border-slate-700/50 flex-col items-center">
-        <Text className="text-[14px] font-black text-white mb-1">Love the MUNA App?</Text>
-        <Text className="text-[11px] font-medium text-slate-400 mb-4 text-center">Rate us on the Play Store</Text>
-        <Pressable 
-          onPress={() => Linking.openURL('https://play.google.com/store/apps/details?id=app.vercel.muna_opal.twa')}
-          className="active:opacity-80"
-        >
-          <Image 
-            source={{ uri: 'https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' }} 
-            style={{ height: 45, width: 150 }}
-            contentFit="contain"
-          />
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://play.google.com/store/apps/details?id=app.vercel.muna_opal.twa')}
+          className="mt-4 flex-row items-center justify-between bg-emerald-950 rounded-2xl p-4 active:opacity-80">
+          <View className="flex-1">
+            <Text className="text-amber-300 font-extrabold text-base">Enjoying MUNA?</Text>
+            <Text className="text-emerald-50 text-xs mt-1">Rate us on Google Play</Text>
+          </View>
+          <Star size={26} color="#fcd34d" fill="#fcd34d" />
         </Pressable>
+        <Text className="text-center mt-5 text-xs text-emerald-900">© {new Date().getFullYear()} MUNA. All rights reserved.</Text>
       </View>
     </View>
   );
-};
+}
 
 export default memo(HomeFooter);

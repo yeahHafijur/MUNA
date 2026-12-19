@@ -12,7 +12,7 @@ export default function Options() {
         ...(user?.role === 'vendor' ? [{ title: t('Order sound'), value: sound, toggle: () => update({ sound: !sound }) }] : []),
     ];
     return <>
-        <Pressable accessibilityLabel={t('Language')} onPress={() => setOpen(true)} className="rounded-full bg-white/40 px-3 py-3">
+        <Pressable accessibilityLabel={t('Language')} onPress={() => setOpen(true)} className="rounded-2xl bg-white/60 px-3 h-11 justify-center">
             <Text className="font-bold text-amber-950 text-xs">{languages[language]}{lowData ? ' •' : ''}</Text>
         </Pressable>
         <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>

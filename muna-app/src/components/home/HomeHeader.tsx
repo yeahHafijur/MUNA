@@ -59,26 +59,30 @@ const HomeHeader: React.FC<HomeHeaderProps> = ({ userLocation, onPressLocation }
   const unreadCount = unreadData?.count || 0;
 
   return (
-        <View className="bg-amber-400 px-4 py-3">
+        <View className="bg-amber-400 px-4 py-4">
           <View className="flex-row items-center gap-2">
-            <Pressable accessibilityLabel={t('Select location')} onPress={onPressLocation} className="flex-row items-center flex-1 gap-2">
-              <MapPin size={22} color="#451a03" />
+            <Pressable accessibilityLabel={t('Select location')} onPress={onPressLocation} className="flex-row items-center flex-1 gap-2.5">
+              <View className="w-10 h-10 rounded-2xl bg-emerald-950 items-center justify-center">
+                <MapPin size={21} color="#fcd34d" />
+              </View>
               <View className="flex-1">
-                <Text className="text-xs text-amber-950 font-semibold">{t('Delivering to')}</Text>
+                <View className="flex-row items-center gap-2">
+                  <Text className="text-[11px] leading-4 text-amber-950/75 font-semibold">{t('Delivering to')}</Text>
+                  {weatherInfo && !lowData && <Text className="text-[11px] text-amber-950">{weatherInfo.icon} {weatherInfo.temp}°C</Text>}
+                </View>
                 <View className="flex-row items-center">
-                  <Text numberOfLines={1} className="text-base font-black text-amber-950 shrink">{userLocation?.label || t('Select location')}</Text>
+                  <Text numberOfLines={1} className="text-base leading-6 tracking-tight font-extrabold text-amber-950 shrink">{userLocation?.label || t('Select location')}</Text>
                   <ChevronDown size={16} color="#451a03"/>
                 </View>
               </View>
             </Pressable>
             <Options />
             <Pressable accessibilityLabel="Notifications" onPress={() => router.push('/notifications' as any)}
-              className="w-11 h-11 rounded-full bg-white/40 items-center justify-center">
+              className="w-11 h-11 rounded-2xl bg-white/60 items-center justify-center">
               <Bell size={20} color="#451a03"/>
               {unreadCount > 0 && <Text className="absolute -top-1 right-0 bg-red-600 rounded-full text-xs text-white px-1">{unreadCount}</Text>}
             </Pressable>
           </View>
-          {weatherInfo && !lowData && <Text className="text-xs text-amber-950 ml-8">{weatherInfo.icon} {weatherInfo.temp}°C</Text>}
         </View>
       );
     };

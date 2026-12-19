@@ -1,7 +1,7 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { usePreferences } from '../../hooks/usePreferences';
-import React, { memo, useState } from 'react';
-import { ScrollView, Text, View, Pressable, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import React, { memo, useState, useCallback, useRef } from 'react';
+import { ScrollView, Text, View, Pressable, AppState, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { Image } from 'expo-image';
 
 const { width } = Dimensions.get('window');
@@ -18,19 +18,39 @@ const PromoBanners = () => {
   const router = useRouter();
   const [activeIndex, setActiveIndex] = useState(0);
 
+  const rail = useRef<ScrollView>(null);
+  const current = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  useFocusEffect(useCallback(() => {
+    if (dragging) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      const next = (current.current + 1) % campaigns.length;
+      rail.current?.scrollTo({ x: next * (BANNER_WIDTH + 14), animated: true });
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [dragging]));
+
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const scrollPosition = event.nativeEvent.contentOffset.x;
     // Calculate current index (width + gap = BANNER_WIDTH + 14)
     const index = Math.round(scrollPosition / (BANNER_WIDTH + 14));
+    current.current = index;
     setActiveIndex(index);
   };
 
   return (
-    <View className="px-4 pt-5 pb-1">
+    <View className="px-4 pt-3 pb-1">
       <ScrollView
+        ref={rail}
+        onTouchStart={() => setDragging(true)}
+        onTouchEnd={() => setDragging(false)}
+        onTouchCancel={() => setDragging(false)}
+        onScrollBeginDrag={() => setDragging(true)}
+        onScrollEndDrag={() => setDragging(false)}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-3.5 pb-2"
+        contentContainerStyle={{ gap: 14 }}
         snapToInterval={BANNER_WIDTH + 14} // width + gap
         decelerationRate="fast"
         onScroll={handleScroll}
@@ -58,7 +78,7 @@ const PromoBanners = () => {
 
       {/* Scroll Indicators */}
       {campaigns.length > 1 && (
-        <View className="flex-row items-center justify-center gap-1.5 mt-3.5">
+        <View className="flex-row items-center justify-center gap-1.5 mt-3">
           {campaigns.map((_, i) => (
             <View
               key={i}

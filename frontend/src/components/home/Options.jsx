@@ -12,7 +12,7 @@ export default function Options() {
         ...(user?.role === 'vendor' ? [{ title: t('Order sound'), value: sound, toggle: () => update({ sound: !sound }) }] : []),
     ];
     return <>
-        <button aria-label={t('Language')} className="rounded-full bg-white/40 px-3 py-3 font-bold text-xs" onClick={() => setOpen(true)}>
+        <button aria-label={t('Language')} className="rounded-2xl bg-white/60 px-3 h-11 justify-center font-bold text-xs" onClick={() => setOpen(true)}>
             {languages[language]}{lowData ? ' •' : ''}
         </button>
         <Modal isOpen={open} title={t('Language')} onClose={() => setOpen(false)}>

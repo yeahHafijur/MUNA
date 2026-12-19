@@ -1,7 +1,7 @@
 import { useDestination } from '../hooks/useDestination';
 import LocationPickerModal from '../components/home/LocationPickerModal';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, RefreshCw, ShoppingBag, Users, MessageSquare, ChevronDown } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -9,7 +9,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import CartItems from '../components/cart/CartItems';
 import CartLocation from '../components/cart/CartLocation';
-import CartSummary from '../components/cart/CartSummary';
+import CartSummary, { CartNotices } from '../components/cart/CartSummary';
 import Modal from '../components/ui/Modal';
 import {
     accountGPS,
@@ -21,25 +21,25 @@ import { money } from '../utils/shopping';
 import '../components/shopping/shopping.css';
 import './Cart.css';
 
-function CartFrame({ children, shopId, shopName }) {
+function CartFrame({ children, shopId, shopName, delivery, onBack, locked }) {
     return (
         <div className="checkout">
             <header className="checkout-header">
-                <Link
-                    className="shopping-icon"
-                    to={shopId ? '/shop/' + shopId : '/'}
-                    aria-label="Back to store"
-                    title="Back to store"
-                >
-                    <ArrowLeft size={20} />
-                </Link>
+                {delivery ? (
+                    <button type="button" className="shopping-icon" aria-label="Back to items"
+                        disabled={locked} onClick={onBack}>
+                        <ArrowLeft size={20} />
+                    </button>
+                ) : (
+                    <Link className="shopping-icon" to={shopId ? '/shop/' + shopId : '/'} aria-label="Back to store">
+                        <ArrowLeft size={20} />
+                    </Link>
+                )}
                 <div>
-                    <h1>Your cart</h1>
+                    <h1>{delivery ? 'Delivery & payment' : 'Your cart'}</h1>
                     <p>{shopName || 'MUNA'}</p>
                 </div>
-                <Link className="shopping-button" to="/search">
-                    Search
-                </Link>
+                {shopId && <span className="cart-step">Step {delivery ? 2 : 1} of 2</span>}
             </header>
             {children}
         </div>
@@ -102,6 +102,12 @@ function Checkout() {
         [showSavePrompt, setShowSavePrompt] = useState(false),
         [locationName, setLocationName] = useState('Home'),
         [savingLocation, setSavingLocation] = useState(false);
+    const location = useLocation();
+    const delivery = loading || uncertain || location.state?.delivery === true;
+    const backToItems = () => {
+        if (location.state?.fromItems) navigate(-1);
+        else navigate('/cart', { replace: true });
+    };
     const gpsRequest = useRef(null),
         orderRequest = useRef(initialAttempt),
         submitLock = useRef(false),
@@ -157,7 +163,7 @@ function Checkout() {
     const recipientReady = !other || (recipient.name.trim() && /^[6-9]\d{9}$/.test(recipient.phone));
     const phoneReady = user?.phone || /^\d{10}$/.test(phone);
     const canOrder =
-        authenticated &&
+        delivery && authenticated &&
         eligibleRole &&
         (uncertain ||
             (quote?.canCheckout &&
@@ -311,13 +317,14 @@ function Checkout() {
         }
     };
     return (
-        <CartFrame shopId={cartShopId} shopName={quote?.shop?.name}>
+        <CartFrame shopId={cartShopId} shopName={quote?.shop?.name} delivery={delivery}
+            onBack={backToItems} locked={locked || savingLocation || locating}>
             <LocationPickerModal shopId={cartShopId} visible={picker} onClose={() => setPicker(false)} />
-            <div className="checkout-scroll">
+            <div className="checkout-scroll" key={delivery ? "delivery" : "items"}>
                 <form
                     id="checkout-form"
                     onSubmit={placeOrder}
-                    className="checkout-body"
+                    className={delivery ? "checkout-body" : "checkout-body cart-review"}
                 >
                     <main className="checkout-main">
                         {preview.isError && (
@@ -332,138 +339,146 @@ function Checkout() {
                                 </button>
                             </div>
                         )}
-                        <CartItems
-                            verified={quote?.items}
-                            refreshing={refreshing}
-                            busy={locked}
-                            onClearConfirm={() => setShowClear(true)}
-                        />
-                        <CartLocation
-                            user={user}
-                            point={point}
-                            locating={locating}
-                            locationError={locationError}
-                            onGPS={locate}
-                            onMap={() => setPicker(true)}
-                            onSaved={chooseSaved}
-                            busy={locked || savingLocation}
-                            quote={refreshing ? null : quote}
-                            showSavePrompt={showSavePrompt}
-                            setShowSavePrompt={setShowSavePrompt}
-                            locationName={locationName}
-                            setLocationName={setLocationName}
-                            savingLocation={savingLocation}
-                            onSave={saveLocation}
-                        >
-                                <label className="checkout-field">
-                                    House / landmark (optional)
-                                    <input
-                                        autoComplete="street-address"
-                                        maxLength={1000}
-                                        value={address}
-                                        disabled={locked}
-                                        onChange={(event) =>
-                                            setAddress(event.target.value)
-                                        }
-                                        placeholder="House number, lane or landmark"
-                                    />
-                                </label>
-                        </CartLocation>
-                        <section className="checkout-section">
-                            <h2>
-                                <span><Users size={17} /></span>Who will receive the order?
-                            </h2>
-                            <fieldset className="cart-recipient" disabled={locked}>
-                                <legend className="sr-only">Who will receive the order?</legend>
-                                <div className="cart-options">
-                                    <label><input type="radio" name="recipient" checked={!other} onChange={() => setOther(false)} /> Myself</label>
-                                    <label><input type="radio" name="recipient" checked={other} onChange={() => setOther(true)} /> Someone else</label>
-                                </div>
-                                {other && <>
-                                    <label className="checkout-field">Recipient name
-                                        <input required maxLength={80} autoComplete="off" value={recipient.name}
-                                            onChange={e => setRecipient({ ...recipient, name: e.target.value })} />
-                                    </label>
-                                    <label className="checkout-field">Recipient mobile number
-                                        <input required type="tel" autoComplete="off" placeholder="10-digit mobile number" maxLength={10}
-                                            value={recipient.phone} onChange={e => setRecipient({ ...recipient, phone: e.target.value.replace(/\D/g, '') })} />
-                                    </label>
-                                    <p className="checkout-note">The vendor can call the recipient. Share the delivery OTP with them from My Orders when the order arrives.</p>
-                                </>}
-                            </fieldset>
-                            {user && !user.phone && (
-                                <label className="checkout-field">
-                                    Your phone number
-                                    <input
-                                        type="tel"
-                                        inputMode="numeric"
-                                        autoComplete="tel-national"
-                                        maxLength={10}
-                                        value={phone}
-                                        disabled={locked}
-                                        onChange={(event) =>
-                                            setPhone(
-                                                event.target.value.replace(
-                                                    /\D/g,
-                                                    '',
-                                                ),
-                                            )
-                                        }
-                                        placeholder="10-digit mobile number"
-                                    />
-                                </label>
-                            )}
-                            <details className="cart-note">
-                                <summary><MessageSquare size={16} />
-                                    {instructions.trim() ? 'Edit delivery note' : 'Add delivery note'}
-                                    <ChevronDown size={16} />
-                                </summary>
-                                <label className="checkout-field">
-                                    Delivery instructions (optional)
-                                    <textarea
-                                        maxLength={2000}
-                                        rows={2}
-                                        value={instructions}
-                                        disabled={locked}
-                                        onChange={(event) =>
-                                            setInstructions(event.target.value)
-                                        }
-                                        placeholder="Call when near"
-                                    />
-                                </label>
-                            </details>
-                        </section>
-                        {(error || uncertain) && (
-                            <p className="checkout-note error" role="alert">
-                                {error ||
-                                    'A previous order confirmation is pending. Retry or check My Orders.'}
-                                <Link
-                                    to="/profile/orders"
-                                    style={{
-                                        textDecoration: 'underline',
-                                        marginLeft: 8,
-                                    }}
+                        {!delivery ? (
+                            <>
+                                <CartItems
+                                    verified={quote?.items}
+                                    refreshing={refreshing}
+                                    busy={locked}
+                                    onClearConfirm={() => setShowClear(true)}
+                                />
+                                <CartNotices quote={quote} />
+                            </>
+                        ) : (
+                            <>
+                                <CartLocation
+                                    user={user}
+                                    point={point}
+                                    locating={locating}
+                                    locationError={locationError}
+                                    onGPS={locate}
+                                    onMap={() => setPicker(true)}
+                                    onSaved={chooseSaved}
+                                    busy={locked || savingLocation}
+                                    quote={refreshing ? null : quote}
+                                    showSavePrompt={showSavePrompt}
+                                    setShowSavePrompt={setShowSavePrompt}
+                                    locationName={locationName}
+                                    setLocationName={setLocationName}
+                                    savingLocation={savingLocation}
+                                    onSave={saveLocation}
                                 >
-                                    My Orders
-                                </Link>
-                            </p>
-                        )}
-                        {user && !eligibleRole && (
-                            <p className="checkout-note">
-                                Use a customer or vendor account to place
-                                orders.
-                            </p>
-                        )}
-                        {user && sessionStatus === 'error' && (
-                            <p className="checkout-note error" role="alert">
-                                Could not verify your session.
-                                <button type="button" onClick={refreshSession}>
-                                    Retry sign-in check
-                                </button>
-                            </p>
+                                        <label className="checkout-field">
+                                            House / landmark (optional)
+                                            <input
+                                                autoComplete="street-address"
+                                                maxLength={1000}
+                                                value={address}
+                                                disabled={locked}
+                                                onChange={(event) =>
+                                                    setAddress(event.target.value)
+                                                }
+                                                placeholder="House number, lane or landmark"
+                                            />
+                                        </label>
+                                </CartLocation>
+                                <section className="checkout-section">
+                                    <h2>
+                                        <span><Users size={17} /></span>Who will receive the order?
+                                    </h2>
+                                    <fieldset className="cart-recipient" disabled={locked}>
+                                        <legend className="sr-only">Who will receive the order?</legend>
+                                        <div className="cart-options">
+                                            <label><input type="radio" name="recipient" checked={!other} onChange={() => setOther(false)} /> Myself</label>
+                                            <label><input type="radio" name="recipient" checked={other} onChange={() => setOther(true)} /> Someone else</label>
+                                        </div>
+                                        {other && <>
+                                            <label className="checkout-field">Recipient name
+                                                <input required maxLength={80} autoComplete="off" value={recipient.name}
+                                                    onChange={e => setRecipient({ ...recipient, name: e.target.value })} />
+                                            </label>
+                                            <label className="checkout-field">Recipient mobile number
+                                                <input required type="tel" autoComplete="off" placeholder="10-digit mobile number" maxLength={10}
+                                                    value={recipient.phone} onChange={e => setRecipient({ ...recipient, phone: e.target.value.replace(/\D/g, '') })} />
+                                            </label>
+                                            <p className="checkout-note">The vendor can call the recipient. Share the delivery OTP with them from My Orders when the order arrives.</p>
+                                        </>}
+                                    </fieldset>
+                                    {user && !user.phone && (
+                                        <label className="checkout-field">
+                                            Your phone number
+                                            <input
+                                                type="tel"
+                                                inputMode="numeric"
+                                                autoComplete="tel-national"
+                                                maxLength={10}
+                                                value={phone}
+                                                disabled={locked}
+                                                onChange={(event) =>
+                                                    setPhone(
+                                                        event.target.value.replace(
+                                                            /\D/g,
+                                                            '',
+                                                        ),
+                                                    )
+                                                }
+                                                placeholder="10-digit mobile number"
+                                            />
+                                        </label>
+                                    )}
+                                    <details className="cart-note">
+                                        <summary><MessageSquare size={16} />
+                                            {instructions.trim() ? 'Edit delivery note' : 'Add delivery note'}
+                                            <ChevronDown size={16} />
+                                        </summary>
+                                        <label className="checkout-field">
+                                            Delivery instructions (optional)
+                                            <textarea
+                                                maxLength={2000}
+                                                rows={2}
+                                                value={instructions}
+                                                disabled={locked}
+                                                onChange={(event) =>
+                                                    setInstructions(event.target.value)
+                                                }
+                                                placeholder="Call when near"
+                                            />
+                                        </label>
+                                    </details>
+                                </section>
+                                {(error || uncertain) && (
+                                    <p className="checkout-note error" role="alert">
+                                        {error ||
+                                            'A previous order confirmation is pending. Retry or check My Orders.'}
+                                        <Link
+                                            to="/profile/orders"
+                                            style={{
+                                                textDecoration: 'underline',
+                                                marginLeft: 8,
+                                            }}
+                                        >
+                                            My Orders
+                                        </Link>
+                                    </p>
+                                )}
+                                {user && !eligibleRole && (
+                                    <p className="checkout-note">
+                                        Use a customer or vendor account to place
+                                        orders.
+                                    </p>
+                                )}
+                                {user && sessionStatus === 'error' && (
+                                    <p className="checkout-note error" role="alert">
+                                        Could not verify your session.
+                                        <button type="button" onClick={refreshSession}>
+                                            Retry sign-in check
+                                        </button>
+                                    </p>
+                                )}
+                            </>
                         )}
                     </main>
-                    <CartSummary quote={quote} refreshing={refreshing} />
+                    {delivery && <CartSummary quote={quote} refreshing={refreshing} />}
                 </form>
             </div>
             <footer className="checkout-footer">
@@ -471,12 +486,12 @@ function Checkout() {
                     <strong>
                         {refreshing || quote?.subtotal == null
                             ? '—'
-                            : money(quote.total ?? quote.subtotal)}
+                            : money(delivery ? quote.total ?? quote.subtotal : quote.subtotal)}
                     </strong>
                     <p>
                         {refreshing
                             ? 'Updating total...'
-                            : !point
+                            : !delivery || !point
                               ? 'Subtotal before delivery'
                               : quote?.deliveryError
                                 ? 'Check delivery address'
@@ -487,11 +502,18 @@ function Checkout() {
                                     : quote?.total == null ? 'Subtotal before delivery' : 'Cash on delivery'}
                     </p>
                 </div>
-                {!user ? (
+                {!delivery ? (
+                    <button type="button" className="shopping-button primary"
+                        disabled={!quote || refreshing || preview.isError || quote.minimumRemaining > 0 ||
+                            quote.shop?.isOpen === false || quote.items?.some(item => item.available === false)}
+                        onClick={() => navigate('/cart', { state: { delivery: true, fromItems: true } })}>
+                        Continue to delivery <ArrowRight size={16} />
+                    </button>
+                ) : !user ? (
                     <Link
                         className="shopping-button primary"
                         to="/login"
-                        state={{ from: '/cart' }}
+                        state={{ from: '/cart', delivery: true }}
                     >
                         Sign in to order
                         <ArrowRight size={16} />

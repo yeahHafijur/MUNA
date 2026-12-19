@@ -47,7 +47,10 @@ const Login = () => {
                 data.token,
             );
 
-            if (data.role === 'vendor') {
+            if (location.state?.from === '/cart' && location.state?.delivery === true &&
+                ['customer', 'vendor'].includes(data.role)) {
+                navigate('/cart', { replace: true, state: { delivery: true } });
+            } else if (data.role === 'vendor') {
                 navigate(location.state?.from === '/cart' ? '/cart' : '/vendor', { replace: true });
             } else if (data.role === 'super_admin') {
                 const destination = location.state?.from;

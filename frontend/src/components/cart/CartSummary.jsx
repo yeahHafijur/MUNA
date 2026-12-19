@@ -32,6 +32,18 @@ export default function CartSummary({ quote, refreshing }) {
                     </strong>
                 </div>
             </div>
+            <CartNotices quote={quote} />
+            <p className="checkout-payment">
+                <Banknote size={18} />
+                Cash on delivery
+            </p>
+        </aside>
+    );
+}
+
+export function CartNotices({ quote }) {
+    return (
+        <>
             {quote?.minimumRemaining > 0 && (
                 <p className="checkout-note">
                     Add {money(quote.minimumRemaining)} more to meet this
@@ -43,10 +55,6 @@ export default function CartSummary({ quote, refreshing }) {
                     This store is currently closed.
                 </p>
             )}
-            <p className="checkout-payment">
-                <Banknote size={18} />
-                Cash on delivery
-            </p>
-        </aside>
+        </>
     );
 }

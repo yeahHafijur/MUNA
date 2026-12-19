@@ -113,3 +113,21 @@
     .checkout .checkout-item-info { min-width: 55%; }
     .checkout .checkout-item-controls { flex-direction: row-reverse; align-items: center; justify-content: space-between; max-width: none; width: 100%; }
 }
+
+.checkout .checkout-body.cart-review {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 720px;
+}
+.cart-step {
+    padding: 6px 12px;
+    color: #864500;
+    background: #fff3d6;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+}
+.checkout .checkout-header p {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}

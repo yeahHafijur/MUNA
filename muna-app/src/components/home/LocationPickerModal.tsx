@@ -95,6 +95,7 @@ function Picker({ onClose, saveByDefault }: Omit<Props, 'visible'>) {
                         {p.busy && <ActivityIndicator/>}
                         {!!p.error && <Text className="text-red-700">{p.error}</Text>}
                         <Text className="text-slate-500 text-xs underline" onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}>© OpenStreetMap contributors</Text>
+                        <Text className="text-slate-500 text-xs underline" onPress={() => Linking.openURL('https://www.geonames.org/')}>Places adapted from GeoNames (CC BY 4.0)</Text>
                     </View>
                 </ScrollView>
             </KeyboardAvoidingView>

@@ -98,6 +98,7 @@ function Picker({ onClose }) {
                 {p.busy && <p role="status">Please wait…</p>}
                 {p.error && <p role="alert" className="text-red-700">{p.error}</p>}
                 <a className="text-xs text-slate-500 underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+                <a className="text-xs text-slate-500 underline" href="https://www.geonames.org/" target="_blank" rel="noreferrer">Places adapted from GeoNames (CC BY 4.0)</a>
             </fieldset>
         </form>
     </dialog>;

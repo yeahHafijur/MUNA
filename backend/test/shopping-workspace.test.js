@@ -140,6 +140,30 @@ describe('Cart and search workspace', { concurrency: false }, () => {
         await Shop.updateOne({ _id: shop.id }, { isActive: false });
         assert.equal((await request(url)).status, 404);
     });
+    it('finds villages, towns, postal codes and public shop landmarks without an upstream connection', async () => {
+        await Shop.updateOne({ _id: shop.id }, { address: 'Ranipukhuri Udalguri Assam',
+            location: { type: 'Point', coordinates: [92.057129, 26.634141] } });
+        const original = global.fetch;
+        let calls = 0;
+        const stub = mock.method(global, 'fetch', async (url, options) => {
+            if (!(url instanceof URL)) return original(url, options);
+            calls++;
+            throw new Error('offline');
+        });
+        try {
+            const search = async q => (await request('/api/search/places?q=' + encodeURIComponent(q))).body;
+            const udalguri = await search('UDALGURI');
+            assert.match(udalguri[0].label, /Udalguri, Assam/);
+            assert.ok(Math.abs(udalguri[0].lat - 26.75) < 0.1);
+            assert.match((await search('Silchar, Assam'))[0].label, /Silchar.*Assam/);
+            assert.match((await search('Rowta'))[0].label, /Rowta.*Udalguri/);
+            assert.match((await search('784509'))[0].label, /784509.*approximate/);
+            const village = await search('Ranipukhuri');
+            assert.ok(village.some(item => item.label.includes('Near Local grocery') &&
+                item.lat === 26.634141 && item.lng === 92.057129));
+            assert.equal(calls, 0);
+        } finally { stub.mock.restore(); }
+    });
     it('searches public areas on demand, caches responses and rejects phone numbers', async () => {
         const original = global.fetch;
         let calls = 0;
@@ -147,15 +171,15 @@ describe('Cart and search workspace', { concurrency: false }, () => {
             if (!(url instanceof URL)) return original(url, options);
             calls++;
             assert.equal(url.searchParams.get('countrycodes'), 'in');
-            assert.equal(url.searchParams.get('q'), 'Udalguri');
-            return Response.json([{ lat: '26.75', lon: '92.1', display_name: 'Udalguri, Assam' },
+            assert.equal(url.searchParams.get('q'), 'Zztesttown');
+            return Response.json([{ lat: '26.75', lon: '92.1', display_name: 'Zztesttown, Assam' },
                 { lat: '999', lon: 'invalid', display_name: 'Invalid' }]);
         });
         try {
             assert.equal((await request('/api/search/places?q=9876543210')).status, 400);
-            const result = await request('/api/search/places?q=Udalguri');
-            assert.deepEqual(result.body, [{ lat: 26.75, lng: 92.1, label: 'Udalguri, Assam' }]);
-            assert.deepEqual((await request('/api/search/places?q=udalguri')).body, result.body);
+            const result = await request('/api/search/places?q=Zztesttown');
+            assert.deepEqual(result.body, [{ lat: 26.75, lng: 92.1, label: 'Zztesttown, Assam' }]);
+            assert.deepEqual((await request('/api/search/places?q=zztesttown')).body, result.body);
             assert.equal(calls, 1);
         } finally { stub.mock.restore(); }
     });

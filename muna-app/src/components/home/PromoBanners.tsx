@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { getImageUrl } from '@/utils/format';
 import { usePreferences } from '../../hooks/usePreferences';
 import React, { memo, useState } from 'react';
@@ -11,10 +12,19 @@ interface PromoBannersProps {
 
 const { width } = Dimensions.get('window');
 const BANNER_WIDTH = width - 32; // 16px padding on each side
-const BANNER_HEIGHT = BANNER_WIDTH * 0.48; // Beautiful wide aspect ratio
+const BANNER_HEIGHT = BANNER_WIDTH / 2;
+const campaigns = [
+  { category: 'Grocery', lines: 'Everyday\nessentials', image: require('../../../assets/images/muna-grocery.jpg') },
+  { category: 'Restaurant', lines: 'Dinner\nis served', image: require('../../../assets/images/muna-restaurant.jpg') },
+  { category: 'Bakery', lines: 'Tea time\ntreats', image: require('../../../assets/images/muna-bakery.jpg') },
+];
 
 const PromoBanners: React.FC<PromoBannersProps> = ({ banners }) => {
-    const { lowData } = usePreferences();
+  const { lowData, t } = usePreferences();
+  const router = useRouter();
+  const promos = banners || [];
+  const local = lowData ? campaigns.slice(0, promos.length ? 0 : 1) : campaigns;
+  const slides = [...promos, ...local];
   const [activeIndex, setActiveIndex] = useState(0);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -35,8 +45,7 @@ const PromoBanners: React.FC<PromoBannersProps> = ({ banners }) => {
         onScroll={handleScroll}
         scrollEventThrottle={16}
       >
-        {banners && banners.length > 0 ? (
-          banners.map((b, idx) => (
+        {promos.map(b => (
             <Pressable
               key={b._id}
               onPress={() => {
@@ -51,16 +60,31 @@ const PromoBanners: React.FC<PromoBannersProps> = ({ banners }) => {
               className="rounded-[20px] overflow-hidden shadow-sm relative bg-slate-100">
               <Image source={{ uri: getImageUrl(b.image, lowData, 480) || undefined }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
             </Pressable>
-          ))
-        ) : (
-          <View style={{ width: BANNER_WIDTH, height: BANNER_HEIGHT }} className="rounded-[20px] bg-slate-100 shadow-sm" />
-        )}
+        ))}
+        {local.map(({ category, lines, image }) => {
+          const dark = category === 'Restaurant';
+          const color = dark ? '#fff7dc' : '#063d30';
+          return (
+            <Pressable key={category} accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/all-stores', params: { category } })}
+              style={{ width: BANNER_WIDTH, height: BANNER_HEIGHT, borderRadius: 20, overflow: 'hidden',
+                justifyContent: 'center', alignItems: 'flex-start', paddingLeft: BANNER_WIDTH * .05, gap: BANNER_WIDTH * .035 }}>
+              <Image source={image} style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} />
+              <Text maxFontSizeMultiplier={1.1} style={{ color, fontSize: BANNER_WIDTH * .026, letterSpacing: 2, fontWeight: '900' }}>MUNA</Text>
+              <Text maxFontSizeMultiplier={1.05} style={{ color, fontSize: BANNER_WIDTH * .064, lineHeight: BANNER_WIDTH * .07, fontWeight: '900' }}>{lines}</Text>
+              <Text maxFontSizeMultiplier={1.15} style={{ backgroundColor: dark ? '#ffc047' : '#063d30', color: dark ? '#063d30' : 'white',
+                paddingHorizontal: 12, paddingVertical: 6, borderRadius: 24, fontSize: BANNER_WIDTH * .03, fontWeight: '700' }}>
+                {t(category)} →
+              </Text>
+            </Pressable>
+          );
+        })}
       </ScrollView>
 
       {/* Scroll Indicators */}
-      {banners && banners.length > 1 && (
+      {slides.length > 1 && (
         <View className="flex-row items-center justify-center gap-1.5 mt-3.5">
-          {banners.map((_, i) => (
+          {slides.map((_, i) => (
             <View
               key={i}
               className={`rounded-full transition-all duration-300 ${

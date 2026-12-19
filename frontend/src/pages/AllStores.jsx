@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { useDestination } from '../hooks/useDestination';
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -13,7 +14,8 @@ const IcoSearch = () => (
 
 const AllStores = () => {
     const { destination: userLocation } = useDestination();
-    const [activeCategory, setActiveCategory] = useState('All');
+    const { state } = useLocation();
+    const [activeCategory, setActiveCategory] = useState(state?.category || 'All');
     const [searchQuery, setSearchQuery] = useState('');
 
     /* ── Fetch Data ── */

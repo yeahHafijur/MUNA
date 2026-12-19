@@ -189,10 +189,10 @@ const Home = () => {
                     </section>
 
                     {preferencesReady && <PromoBanners banners={lowData ? topBanners.slice(0, 1) : topBanners} />}
+                        <Bestsellers title={t('Popular Near You')} featuredProducts={safeFeaturedProducts} />
                         <ShopByCategory categoryList={categoryList} activeCategory={activeCategory}
                             setActiveCategory={setActiveCategory} setShowAllCategories={setShowAllCategories} />
                         <Bestsellers title={t('Frequently Ordered')} featuredProducts={frequent} />
-                        <Bestsellers title={t('Popular Near You')} featuredProducts={safeFeaturedProducts} />
                         {/* ═══ SECTION: ALL STORES ═══ */}
                     <section className="mt-4 bg-white border-t border-slate-100 pt-4">
                         <StoreListing 

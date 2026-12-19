@@ -203,10 +203,10 @@ export default function HomeScreen() {
         )}
 
         {preferencesReady && <PromoBanners banners={lowData ? topBanners.slice(0, 1) : topBanners} />}
+            <Bestsellers title={t('Popular Near You')} featuredProducts={featuredProducts}/>
             <ShopByCategory categoryList={categoryList} activeCategory={activeCategory}
               setShowAllCategories={setShowAllCategories} userLocation={userLocation ?? null} />
             <Bestsellers title={t('Frequently Ordered')} featuredProducts={frequent}/>
-            <Bestsellers title={t('Popular Near You')} featuredProducts={featuredProducts}/>
               {/* ALL STORES */}
           <View className="mt-2 bg-white pt-4">
             <StoreListing

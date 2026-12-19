@@ -83,6 +83,22 @@ describe('Commerce and identity regressions', { concurrency: false }, () => {
         assert.equal(response.body.deliveryOtp.length, 4);
         assert.equal(notifications.length, 1);
     });
+    it('keeps the recipient separate from the buyer and binds retries to that recipient', async () => {
+        const recipient = { name: 'Mother', phone: '9876543210' };
+        const headers = { 'Idempotency-Key': 'family-checkout-001' };
+        const post = value => request(customer, '/api/orders', 'POST', cart({ recipient: value }), headers);
+        assert.equal((await post({ ...recipient, phone: 'bad' })).status, 400);
+        assert.equal((await post({ ...recipient, name: '  ' })).status, 400);
+        const result = await post(recipient);
+        assert.equal(result.status, 201);
+        assert.deepEqual(result.body.recipient, recipient);
+        assert.equal((await post(recipient)).status, 200);
+        assert.equal((await post({ ...recipient, name: 'Father' })).status, 409);
+        assert.equal((await User.findById(customer.id)).phone, customer.phone);
+        const rows = await request(vendor, '/api/orders/vendor?search=9876543210');
+        assert.deepEqual(rows.body.orders[0].recipient, recipient);
+        assert.equal(rows.body.orders[0].deliveryOtp, undefined);
+    });
     it('replays parallel checkout requests without creating duplicate orders', async () => {
         const results = await Promise.all(Array.from({ length: 3 }, () => request(customer, '/api/orders', 'POST', cart(), { 'Idempotency-Key': 'checkout-attempt-001' })));
         assert.deepEqual(results.map(result => result.status).sort(), [200, 200, 201]);

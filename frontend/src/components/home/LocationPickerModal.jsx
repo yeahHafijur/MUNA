@@ -1,134 +1,108 @@
-import { memo, useMemo, useEffect, useRef, useId } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { MapPin, Navigation, X, Map, Search } from 'lucide-react';
 import { lockBodyScroll } from '../../utils/modalScrollLock';
+import { usePicker } from '../../hooks/usePicker';
+import { deliveryMap } from '../../utils/deliveryMap';
 
-const IconMapPin = () => (
-    <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-    </svg>
-);
-
-const IconNavigation = () => (
-    <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M6.115 5.19l.319 1.913A6 6 0 008.11 10.36L9.75 12l-.387.775a5.99 5.99 0 01-1.673 2.257l-.825.618-.33 1.98M6.115 5.19a20.998 20.998 0 0111.77 0M6.115 5.19L19.07 18.145M5.93 19.14l1.8 1.8L9.75 19.5h4.5l1.42 1.44 1.8-1.8" />
-    </svg>
-);
-
-const IconStore = () => (
-    <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A2.993 2.993 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72m-13.5 8.65h3.75a.75.75 0 00.75-.75V13.5a.75.75 0 00-.75-.75H6.75a.75.75 0 00-.75.75v3.75c0 .415.336.75.75.75z" />
-    </svg>
-);
-
-const IconClose = () => (
-    <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-    </svg>
-);
-
-const LocationPickerModal = ({ visible, onClose, onSelectGPS, onSelectLocation, shops }) => {
-    const dialogRef = useRef(null);
-    const titleId = useId();
+function PinMap({ picker: p }) {
+    const frame = useRef(null);
+    const [width, resize] = useState(0);
+    const [failed, setFailed] = useState(false);
     useEffect(() => {
-        if (!visible) return;
-        const dialog = dialogRef.current;
-        dialog.showModal();
-        const unlock = lockBodyScroll();
-        return () => { dialog.close(); unlock(); };
-    }, [visible]);
-
-    const demoLocations = useMemo(() => {
-        if (!shops || shops.length === 0) return [];
-
-        const uniqueMap = new Map();
-        shops.forEach(shop => {
-            if (shop.location?.coordinates?.length === 2 && shop.location.coordinates.every(Number.isFinite) && Math.abs(shop.location.coordinates[1]) <= 90 && Math.abs(shop.location.coordinates[0]) <= 180 && shop.address) {
-                const lat = shop.location.coordinates[1];
-                const lng = shop.location.coordinates[0];
-
-                let label = shop.address;
-                const addressParts = shop.address.split(',');
-                if (addressParts.length > 2) {
-                    label = addressParts.slice(-2).join(',').trim();
-                }
-
-                const key = label.toLowerCase();
-                if (!uniqueMap.has(key)) {
-                    uniqueMap.set(key, { lat, lng, label });
-                }
-            }
-        });
-
-        return Array.from(uniqueMap.values()).slice(0, 5);
-    }, [shops]);
-
-    if (!visible) return null;
-
-    return (
-        <dialog
-            ref={dialogRef}
-            aria-labelledby={titleId}
-            className="muna-dialog sheet-dialog location-dialog max-w-md p-0 bg-transparent"
-            onCancel={event => { event.preventDefault(); onClose(); }}
-            onClick={event => { if (event.target === event.currentTarget) onClose(); }}
-        >
-            <div
-                className="bg-white w-full sm:max-w-md rounded-t-[32px] sm:rounded-[32px] pt-4 pb-10 px-6 max-h-[80vh] flex flex-col animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300"
-                onClick={(e) => e.stopPropagation()}
-            >
-                {/* Header */}
-                <div className="flex items-center justify-between mb-6 shrink-0">
-                    <h2 id={titleId} className="text-[20px] font-black text-slate-900 tracking-tight">Select Location</h2>
-                    <button onClick={onClose} className="bg-slate-100 p-2 rounded-full text-slate-900 active:scale-90 transition-transform" aria-label="Close">
-                        <IconClose />
-                    </button>
-                </div>
-
-                <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {/* GPS Option */}
-                    <button
-                        onClick={() => { onSelectGPS(); onClose(); }}
-                        className="w-full flex items-center p-4 bg-amber-50 rounded-2xl mb-6 border border-amber-100 active:scale-[0.98] transition-transform text-left cursor-pointer"
-                    >
-                        <div className="w-10 h-10 bg-amber-500 rounded-full flex items-center justify-center text-white mr-4 shrink-0">
-                            <IconNavigation />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <span className="block text-[15px] font-extrabold text-amber-950">Use Current Location</span>
-                            <span className="block text-[12px] font-medium text-amber-700 mt-0.5">Using GPS</span>
-                        </div>
-                    </button>
-
-                    {/* Explore Active Areas */}
-                    {demoLocations.length > 0 && (
-                        <div>
-                            <p className="text-[14px] font-bold text-slate-400 mb-3 ml-1 uppercase tracking-wider">
-                                Explore Active Areas
-                            </p>
-                            <div className="bg-slate-50 rounded-2xl border border-slate-100 overflow-hidden">
-                                {demoLocations.map((loc, index) => (
-                                    <button
-                                        key={index}
-                                        onClick={() => { onSelectLocation(loc); onClose(); }}
-                                        className={`w-full flex items-center p-4 text-left cursor-pointer active:bg-slate-100 transition-colors ${index !== demoLocations.length - 1 ? 'border-b border-slate-200/60' : ''}`}
-                                    >
-                                        <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center text-slate-900 shadow-sm mr-4 shrink-0">
-                                            <IconStore />
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            <span className="block text-[15px] font-bold text-slate-900 truncate">{loc.label}</span>
-                                            <span className="block text-[12px] font-medium text-slate-500 mt-0.5">MUNA is active here</span>
-                                        </div>
-                                        <IconMapPin />
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-                </div>
+        const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width));
+        observer.observe(frame.current);
+        return () => observer.disconnect();
+    }, []);
+    const { tiles, move } = deliveryMap(p.pin, p.zoom, width, 220);
+    const shift = (x, y) => p.setPin({ ...move(x, y), label: 'Map pin' });
+    return <>
+        <div className="relative overflow-hidden rounded-2xl bg-slate-100">
+            <button type="button" ref={frame} className="relative block w-full h-[220px] cursor-crosshair"
+                aria-label="Choose delivery pin on map. Use arrow keys to move."
+                onKeyDown={e => {
+                    const delta = { ArrowUp: [0,-50], ArrowDown: [0,50], ArrowLeft: [-50,0], ArrowRight: [50,0] }[e.key];
+                    if (delta) { e.preventDefault(); shift(...delta); }
+                }}
+                onClick={e => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    shift(e.clientX - rect.left - width / 2, e.clientY - rect.top - 110);
+                }}>
+                {width > 0 && tiles.map(tile => <img key={tile.url} src={tile.url} alt="" draggable={false}
+                    onError={() => setFailed(true)}
+                    className="absolute max-w-none w-64 h-64 pointer-events-none" style={{ left: tile.left, top: tile.top }} />)}
+                <MapPin className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full text-white" size={34} fill="#b45309" />
+            </button>
+            <div className="absolute top-2 right-2 bg-white rounded-xl shadow grid">
+                {[1,-1].map(step => <button key={step} type="button" className="w-10 h-10 text-xl"
+                    aria-label={step > 0 ? 'Zoom in' : 'Zoom out'}
+                    onClick={() => p.setZoom(Math.min(19, Math.max(3, p.zoom + step)))}>{step > 0 ? '+' : '−'}</button>)}
             </div>
-        </dialog>
-    );
-};
+        </div>
+        <small>{failed ? 'Map unavailable. Check coordinates or enter a pin manually.' : 'Tap the map to move the pin. Zoom in to check the entrance.'}</small>
+        <div className="text-xs text-slate-600">{p.pin.lat.toFixed(6)}, {p.pin.lng.toFixed(6)}</div>
+    </>;
+}
 
-export default memo(LocationPickerModal);
+function Picker({ onClose }) {
+    const p = usePicker(onClose);
+    const dialog = useRef(null);
+    useEffect(() => {
+        const node = dialog.current;
+        node.showModal();
+        const unlock = lockBodyScroll();
+        return () => { node.close(); unlock(); };
+    }, []);
+    const field = 'w-full rounded-xl border border-slate-200 px-3 py-3 bg-white text-base';
+    const action = 'flex items-center gap-2 rounded-xl py-3 text-left font-semibold text-emerald-800';
+    return <dialog ref={dialog} aria-label="Delivery destination" className="m-auto w-[94%] max-w-md max-h-[90dvh] rounded-3xl bg-white shadow-xl backdrop:bg-slate-950/40"
+        onCancel={e => { e.preventDefault(); if (!p.busy) onClose(); }}>
+        <form className="p-5 text-slate-900 text-sm" onSubmit={e => { e.preventDefault(); if (p.pin) p.confirm(); else p.search(); }}>
+            <fieldset disabled={p.busy} className="grid gap-3 min-w-0">
+                <div className="flex justify-between items-center">
+                    <h2 className="font-bold text-xl">{p.pin ? 'Confirm delivery pin' : 'Deliver to'}</h2>
+                    <button type="button" aria-label="Close" className="p-2" onClick={() => onClose()}><X size={20}/></button>
+                </div>
+                {p.pin ? <>
+                    <PinMap picker={p} />
+                    <input className={field} placeholder="House, road and landmark" aria-label="Delivery address" value={p.address}
+                        maxLength={400} onChange={e => p.setAddress(e.target.value)} />
+                    {p.user && <label><input type="checkbox" checked={p.save} onChange={e => p.setSave(e.target.checked)} /> Save this address</label>}
+                    {p.user && p.save && <input className={field} aria-label="Address label" placeholder="Home, Parents or Hostel" maxLength={60} value={p.name} onChange={e => p.setName(e.target.value)} />}
+                    <button className="bg-emerald-700 text-white rounded-xl p-3 font-bold" disabled={p.zoom < 15}>
+                        {p.zoom < 15 ? 'Zoom in to confirm' : 'Deliver here'}
+                    </button>
+                    <button type="button" onClick={() => p.setPin(null)}>Back to locations</button>
+                </> : <>
+                    <div className="flex gap-2">
+                        <input className={field} placeholder="Village, town, PIN or lat, lng" aria-label="Search area" value={p.area}
+                            maxLength={100} onChange={e => p.setArea(e.target.value)} />
+                        <button className="p-3 bg-amber-400 rounded-xl" aria-label="Search area names"><Search size={20}/></button>
+                    </div>
+                    {p.results.map((place,i) => <button key={i} className="text-left border-b border-slate-100 py-2" type="button" onClick={() => p.start(place)}>{place.label}</button>)}
+                    <div className="border-y border-slate-100">
+                        <button className={action} type="button" onClick={p.gps}><Navigation size={18}/> Use current location</button>
+                        <button className={action} type="button" onClick={p.map}><Map size={18}/> Choose on map</button>
+                    </div>
+                    {!!p.saved.length && <h3 className="text-xs font-bold uppercase text-slate-500">Saved addresses</h3>}
+                    {p.saved.map(item => <button type="button" key={item._id} className="flex items-center gap-3 text-left py-2"
+                        onClick={() => p.select({ lat:item.lat, lng:item.lng, label:item.name, address:item.address, savedId:item._id })}>
+                        <MapPin size={18} className="shrink-0 text-amber-700"/>
+                        <span><strong>{item.name}{p.destination?.savedId === item._id && ' ✓'}</strong><span className="block text-slate-500">{item.address}</span></span>
+                    </button>)}
+                    {!p.results.length && p.areas.length > 0 && <div>
+                        <h3 className="text-xs font-bold uppercase text-slate-500">Explore nearby areas</h3>
+                        {p.areas.map(place => <button type="button" className="block text-left py-2" key={place.label}
+                            onClick={() => p.start(place, 13)}>{place.label}</button>)}
+                    </div>}
+                </>}
+                {p.busy && <p role="status">Please wait…</p>}
+                {p.error && <p role="alert" className="text-red-700">{p.error}</p>}
+                <a className="text-xs text-slate-500 underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+            </fieldset>
+        </form>
+    </dialog>;
+}
+
+export default function LocationPickerModal({ visible, onClose }) {
+    return visible ? <Picker onClose={onClose} /> : null;
+}

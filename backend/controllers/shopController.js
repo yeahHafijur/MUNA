@@ -21,7 +21,7 @@ const getAllShops = async (req, res) => {
               near: { type: "Point", coordinates: [parsedLng, parsedLat] },
               distanceField: "distance", // Distance in kilometers
               distanceMultiplier: 0.001, // Convert meters to km
-              query: { isActive: true },
+              query: { isActive: true, archivedAt: null },
               spherical: true,
             },
           },
@@ -62,7 +62,7 @@ const getAllShops = async (req, res) => {
       } catch (geoError) {
         console.warn("GeoNear aggregation fallback:", geoError.message);
         // Resilient fallback to in-memory Haversine calculation
-        const allShops = await Shop.find({ isActive: true })
+        const allShops = await Shop.find({ isActive: true, archivedAt: null })
           .select(
             "name address image category isOpen location rating udyamNumber deliverySettings",
           )
@@ -96,7 +96,7 @@ const getAllShops = async (req, res) => {
     }
 
     // Default: If no coordinates provided (GPS disabled/denied), return active shops with deliverySettings
-    const shops = await Shop.find({ isActive: true })
+    const shops = await Shop.find({ isActive: true, archivedAt: null })
       .select(
         "name address image category isOpen location rating udyamNumber deliverySettings",
       )

@@ -1,3 +1,5 @@
+import LocationPickerModal from '@/components/home/LocationPickerModal';
+import { useDestination } from '@/hooks/useDestination';
 import ShopCard from '@/components/ShopCard';
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert, FlatList } from 'react-native';
@@ -43,6 +45,7 @@ export default function SearchScreen() {
     const { cartItems, addToCart, overrideAndReplaceCart, updateQuantity, removeFromCart } = useCart();
     const inputRef = useRef<TextInput>(null);
 
+    const [showPicker, setShowPicker] = useState(false);
     const [query, setQuery] = useState(params.q ? String(params.q) : '');
     const [debouncedQuery, setDebouncedQuery] = useState(query);
 
@@ -58,14 +61,15 @@ export default function SearchScreen() {
         if (params.q) setQuery(String(params.q));
     }, [params.q]);
 
+    const { destination, ready } = useDestination();
     const { data: searchResults, isLoading } = useQuery({
-        queryKey: ['search', debouncedQuery],
+        queryKey: ['search', debouncedQuery, destination?.lat, destination?.lng],
         queryFn: async ({ signal }) => {
             if (!debouncedQuery.trim()) return { products: [], shops: [] };
-            const res = await api.get(`/api/search?q=${encodeURIComponent(debouncedQuery)}`, { signal });
+            const res = await api.get(`/api/search?q=${encodeURIComponent(debouncedQuery)}`, { signal, params: destination ? { lat: destination.lat, lng: destination.lng } : undefined });
             return res.data;
         },
-        enabled: debouncedQuery.trim().length > 0
+        enabled: ready && debouncedQuery.trim().length > 0
     });
 
     const handleAddToCart = React.useCallback((product: any, shopId: string) => {
@@ -199,6 +203,12 @@ export default function SearchScreen() {
                 </View>
             </View>
 
+            <TouchableOpacity className="px-5 py-3 bg-amber-50" onPress={() => setShowPicker(true)}>
+                <Text className="text-sm font-semibold text-amber-900" numberOfLines={1}>
+                    Deliver to · {destination?.label || 'Choose location'} ▾
+                </Text>
+            </TouchableOpacity>
+            <LocationPickerModal visible={showPicker} onClose={() => setShowPicker(false)} />
             {/* Main Content */}
             <FlatList 
                 className="flex-1 bg-slate-50"

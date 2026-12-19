@@ -17,8 +17,8 @@ const VendorOrderCard: React.FC<VendorOrderCardProps> = ({ order, updatingStatus
         }
         let textToEncode = `*🚨 NEW DELIVERY ORDER 🚨*\n\n` +
             `*Order ID:* #${order._id.slice(-5).toUpperCase()}\n` +
-            `*Customer:* ${order.customerId?.name || 'Guest'}\n` +
-            `*Phone:* ${order.customerId?.phone || 'N/A'}\n\n` +
+            `*Customer:* ${(order.recipient?.name || order.customerId?.name) || 'Guest'}\n` +
+            `*Phone:* ${(order.recipient?.phone || order.customerId?.phone) || 'N/A'}\n\n` +
             `*Address:* ${order.deliveryLocation?.address || 'N/A'}\n` +
             `*📍 Map:* ${mapsLink}\n\n` +
             `*📦 Items:*\n${itemsList}\n\n`;
@@ -44,8 +44,8 @@ const VendorOrderCard: React.FC<VendorOrderCardProps> = ({ order, updatingStatus
             </View>
 
             <View className="flex-col mb-3">
-                <Text className="text-[15px] font-bold text-slate-900">{order.customerId?.name || 'Guest'}</Text>
-                <Text className="text-[13px] font-medium text-slate-500">{order.customerId?.phone || 'N/A'}</Text>
+                <Text className="text-[15px] font-bold text-slate-900">{order.recipient ? 'Deliver to ' + order.recipient.name : order.customerId?.name || 'Guest'}</Text>
+                <Text className="text-[13px] font-medium text-slate-500">{(order.recipient?.phone || order.customerId?.phone) || 'N/A'}</Text>
             </View>
 
             <View className="bg-slate-50 rounded-xl p-3 border border-slate-100 mb-3">
@@ -89,13 +89,13 @@ const VendorOrderCard: React.FC<VendorOrderCardProps> = ({ order, updatingStatus
             )}
 
             {/* Call Customer */}
-            {order.customerId?.phone && order.status !== 'delivered' && order.status !== 'cancelled' && (
+            {(order.recipient?.phone || order.customerId?.phone) && order.status !== 'delivered' && order.status !== 'cancelled' && (
                 <TouchableOpacity
                     className="mb-3 bg-blue-50 border border-blue-200 rounded-xl p-3 flex-row items-center justify-center gap-2"
-                    onPress={() => Linking.openURL(`tel:${order.customerId.phone}`)}
+                    onPress={() => Linking.openURL(`tel:${(order.recipient?.phone || order.customerId.phone)}`)}
                 >
                     <Text className="text-[16px]">📞</Text>
-                    <Text className="text-blue-800 font-bold text-[13px]">Call Customer</Text>
+                    <Text className="text-blue-800 font-bold text-[13px]">{order.recipient ? 'Call recipient' : 'Call customer'}</Text>
                 </TouchableOpacity>
             )}
 

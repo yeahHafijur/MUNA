@@ -54,8 +54,17 @@ const placeOrder = async (req, res) => {
         const normalizedItems = [...normalized.entries()].sort(([a], [b]) => a.localeCompare(b));
         const location = coordinates(deliveryLocation.lat, deliveryLocation.lng);
         if (!location) fail(400, 'A valid delivery location is required');
+        const receiver = req.body.recipient;
+        let recipient;
+        if (receiver !== undefined) {
+            if (typeof receiver?.name !== 'string' || !receiver.name.trim() || receiver.name.length > 80 ||
+                /[\x00-\x1f]/.test(receiver.name) || typeof receiver.phone !== 'string' ||
+                !/^[6-9]\d{9}$/.test(receiver.phone)) fail(400, 'Enter a recipient name and valid 10-digit mobile number');
+            recipient = { name: receiver.name.trim(), phone: receiver.phone };
+        }
         requestHash = crypto.createHash('sha256').update(JSON.stringify({ shopId, items: normalizedItems,
             location, address: deliveryLocation.address.trim(), instructions: instructions.trim(), phone: customerPhone || '',
+            recipient,
             ...(confirmedTotal !== undefined ? { expectedTotal: confirmedTotal } : {}) })).digest('hex');
         if (idempotencyKey) {
             const existing = await Order.findOne({ customerId: req.user._id, idempotencyKey });
@@ -93,7 +102,7 @@ const placeOrder = async (req, res) => {
                 await customer.save({ session });
             }
             const [order] = await Order.create([{
-                customerId: req.user._id, shopId, items: verifiedItems,
+                customerId: req.user._id, shopId, items: verifiedItems, recipient,
                 totalAmount: (subtotal + toPaise(quote.deliveryFee)) / 100,
                 deliveryFee: quote.deliveryFee,
                 deliveryLocation: { ...location, address: deliveryLocation.address.trim() },
@@ -200,7 +209,8 @@ const getVendorOrders = async (req, res) => {
         .select("_id")
         .limit(1000)
         .lean();
-      filter.$or = [{ customerId: { $in: users.map((user) => user._id) } }];
+      filter.$or = [{ customerId: { $in: users.map((user) => user._id) } },
+        { 'recipient.name': new RegExp(escaped, 'i') }, { 'recipient.phone': new RegExp(escaped, 'i') }];
       if (validId(search)) filter.$or.push({ _id: search });
     }
     return res.status(200).json(await listOrders(filter, req.query, false));

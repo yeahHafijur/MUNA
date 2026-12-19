@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useDestination } from '../hooks/useDestination';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -31,20 +32,16 @@ const Home = () => {
     const { cartItems } = useCart();
     const navigate = useNavigate();
 
-    const [userLocation, setUserLocation] = useState(null);
+    const { destination: userLocation } = useDestination(true);
     const [activeCategory, setActiveCategory] = useState('All');
     // eslint-disable-next-line no-unused-vars
     const [searchQuery, setSearchQuery] = useState('');
     const [showAllCategories, setShowAllCategories] = useState(false);
     const [showLocationModal, setShowLocationModal] = useState(false);
 
-    // Give a cached GPS fix a short head start, never wait on a permission prompt.
-    const [locationReady, setLocationReady] = useState(() => !navigator.geolocation);
-
     /* ── Fetch Data ── */
     const { data: shops = [], isLoading: loading, isError: shopsError, refetch: reloadShops } = useQuery({
         queryKey: ['shops', userLocation?.lat, userLocation?.lng],
-        enabled: locationReady || !!userLocation,
         queryFn: ({ signal }) => {
             let url = '/api/shops';
             if (Number.isFinite(userLocation?.lat) && Number.isFinite(userLocation?.lng)) {
@@ -54,19 +51,8 @@ const Home = () => {
         },
     });
 
-    const { data: locationShops } = useQuery({
-        queryKey: ['shops', undefined, undefined],
-        enabled: showLocationModal && !!userLocation,
-        queryFn: async ({ signal }) => {
-            const response = await fetch('/api/shops', { signal });
-            if (!response.ok) throw new Error('Could not load locations');
-            return response.json();
-        },
-    });
-
     const { data: featuredProducts = [] } = useQuery({
         queryKey: ['featured-products', userLocation?.lat, userLocation?.lng],
-        enabled: locationReady || !!userLocation,
         queryFn: ({ signal }) => {
             let url = '/api/products/bestsellers';
             if (Number.isFinite(userLocation?.lat) && Number.isFinite(userLocation?.lng)) {
@@ -107,26 +93,6 @@ const Home = () => {
 
     const safeShops = useMemo(() => (Array.isArray(shops) ? shops : []), [shops]);
     const safeFeaturedProducts = useMemo(() => (Array.isArray(featuredProducts) ? featuredProducts : []), [featuredProducts]);
-
-    /* ── Geolocation ── */
-    useEffect(() => {
-        if (!navigator.geolocation) return;
-        let active = true;
-        const ready = () => { if (active) setLocationReady(true); };
-        const timeout = setTimeout(ready, 150);
-        navigator.geolocation.getCurrentPosition(
-            pos => {
-                if (!active) return;
-                setUserLocation(current => current ?? {
-                    lat: pos.coords.latitude, lng: pos.coords.longitude, label: '📍 Current Location',
-                });
-                ready();
-            },
-            ready,
-            { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }
-        );
-        return () => { active = false; clearTimeout(timeout); };
-    }, []);
 
     /* ── Derived Data ── */
     const categoryList = useMemo(() => {
@@ -260,7 +226,7 @@ const Home = () => {
                     <section className="mt-4 bg-white border-t border-slate-100 pt-4">
                         <StoreListing 
                             sortedShops={sortedShops}
-                            loading={loading || (!locationReady && !userLocation && !safeShops.length)}
+                            loading={loading}
                             error={shopsError}
                             onRetry={reloadShops}
                             activeCategory={activeCategory}
@@ -307,16 +273,6 @@ const Home = () => {
             <LocationPickerModal
                 visible={showLocationModal}
                 onClose={() => setShowLocationModal(false)}
-                onSelectGPS={() => {
-                    if ('geolocation' in navigator) {
-                        navigator.geolocation.getCurrentPosition(
-                            pos => setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: '📍 Current Location' }),
-                            () => {}
-                        );
-                    }
-                }}
-                onSelectLocation={(loc) => setUserLocation(loc)}
-                shops={Array.isArray(locationShops) ? locationShops : safeShops}
             />
 
         </div>

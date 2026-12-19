@@ -1,11 +1,12 @@
+import { useDestination } from '@/hooks/useDestination';
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, TextInput, StatusBar, Alert, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, User, Phone, Mail, Lock, Shield, CheckCircle2, MapPin, Plus, Trash2, Home, Briefcase, Map, AlertTriangle } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/api/api';
 import * as SecureStore from 'expo-secure-store';
-import * as Location from 'expo-location';
+import LocationPickerModal from '@/components/home/LocationPickerModal';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 export default function SettingsScreen() {
@@ -21,13 +22,9 @@ export default function SettingsScreen() {
 
     // Location Modal State
     const [isAddressModalVisible, setIsAddressModalVisible] = useState(false);
-    const [newAddressType, setNewAddressType] = useState('Home');
-    const [newAddressText, setNewAddressText] = useState('');
-    const [isGettingLocation, setIsGettingLocation] = useState(false);
-
     // Fetch Saved Locations
     const { data: savedLocations = [], isLoading: isLoadingLocations } = useQuery({
-        queryKey: ['saved-locations'],
+        queryKey: ['saved-locations', user?._id],
         queryFn: async () => {
             const res = await api.get('/api/user/locations');
             return res.data;
@@ -35,11 +32,13 @@ export default function SettingsScreen() {
     });
 
     // Delete Location Mutation
+    const { destination, clear: clearDestination } = useDestination();
     const deleteLocationMutation = useMutation({
         mutationFn: async (id: string) => {
             await api.delete(`/api/user/locations/${id}`);
         },
-        onSuccess: () => {
+        onSuccess: (_, id) => {
+            if (destination?.savedId === id) clearDestination();
             queryClient.invalidateQueries({ queryKey: ['saved-locations'] });
         },
         onError: (err: any) => {
@@ -103,46 +102,6 @@ export default function SettingsScreen() {
                 }
             ]
         );
-    };
-
-    const handleSaveNewAddress = async () => {
-        if (!newAddressText.trim()) {
-            Alert.alert("Required", "Please enter the full address details.");
-            return;
-        }
-
-        setIsGettingLocation(true);
-        try {
-            let { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== 'granted') {
-                Alert.alert('Permission Denied', 'Permission to access location was denied. We need your GPS to accurately deliver your orders.');
-                setIsGettingLocation(false);
-                return;
-            }
-
-            let location = await Location.getCurrentPositionAsync({
-                accuracy: Location.Accuracy.Balanced
-            });
-
-            // Save to backend
-            await api.post('/api/user/locations', {
-                name: newAddressType,
-                address: newAddressText,
-                lat: location.coords.latitude,
-                lng: location.coords.longitude
-            });
-
-            queryClient.invalidateQueries({ queryKey: ['saved-locations'] });
-            setIsAddressModalVisible(false);
-            setNewAddressText('');
-            setNewAddressType('Home');
-            Alert.alert("Success", "Address saved successfully!");
-        } catch (error: any) {
-            Alert.alert("Error", "Could not get your location or save the address. Please ensure GPS is enabled.");
-            console.error("Location Error:", error);
-        } finally {
-            setIsGettingLocation(false);
-        }
     };
 
     const getAddressIcon = (type: string) => {
@@ -325,80 +284,9 @@ export default function SettingsScreen() {
                 </View>
             </ScrollView>
 
-            {/* Add Address Modal */}
-            <Modal
-                animationType="slide"
-                transparent={true}
-                visible={isAddressModalVisible}
-                onRequestClose={() => !isGettingLocation && setIsAddressModalVisible(false)}
-            >
-                <View className="flex-1 justify-end bg-black/50">
-                    <View className="bg-white rounded-t-3xl p-6 h-[80%]">
-                        <View className="flex-row justify-between items-center mb-6">
-                            <Text className="text-[22px] font-black text-slate-900">New Address</Text>
-                            <TouchableOpacity 
-                                onPress={() => setIsAddressModalVisible(false)}
-                                disabled={isGettingLocation}
-                                className="w-8 h-8 bg-slate-100 rounded-full items-center justify-center"
-                            >
-                                <Text className="font-bold text-slate-600">✕</Text>
-                            </TouchableOpacity>
-                        </View>
+            <LocationPickerModal visible={isAddressModalVisible} saveByDefault
+                onClose={() => setIsAddressModalVisible(false)} />
 
-                        <View className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex-row items-start gap-3 mb-6">
-                            <AlertTriangle size={20} color="#d97706" className="mt-0.5" />
-                            <View className="flex-1">
-                                <Text className="text-[14px] font-black text-amber-900 mb-1">Important Note</Text>
-                                <Text className="text-[13px] font-medium text-amber-800 leading-relaxed">
-                                    We will securely capture your <Text className="font-bold">current GPS location</Text> when you save this address. Please ensure you are physically at this address right now, so our delivery partners can find you easily.
-                                </Text>
-                            </View>
-                        </View>
-
-                        <Text className="text-[13px] font-bold text-slate-500 mb-2 ml-1">Save as</Text>
-                        <View className="flex-row gap-3 mb-6">
-                            {['Home', 'Office', 'Other'].map(type => (
-                                <TouchableOpacity 
-                                    key={type}
-                                    onPress={() => setNewAddressType(type)}
-                                    className={`flex-1 py-3 rounded-xl items-center border ${newAddressType === type ? 'bg-slate-900 border-slate-900' : 'bg-white border-slate-200'}`}
-                                >
-                                    <Text className={`font-bold text-[14px] ${newAddressType === type ? 'text-white' : 'text-slate-600'}`}>{type}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-
-                        <Text className="text-[13px] font-bold text-slate-500 mb-2 ml-1">Full Address details</Text>
-                        <TextInput
-                            className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-[15px] font-medium text-slate-900 h-32 mb-6"
-                            placeholder="House No, Building Name, Landmark, Area..."
-                            placeholderTextColor="#94a3b8"
-                            multiline
-                            textAlignVertical="top"
-                            value={newAddressText}
-                            onChangeText={setNewAddressText}
-                        />
-
-                        <TouchableOpacity 
-                            onPress={handleSaveNewAddress}
-                            disabled={isGettingLocation}
-                            className={`h-14 rounded-2xl flex-row items-center justify-center shadow-sm gap-2 mt-auto ${isGettingLocation ? 'bg-slate-700' : 'bg-amber-500'}`}
-                        >
-                            {isGettingLocation ? (
-                                <>
-                                    <ActivityIndicator size="small" color="#fff" />
-                                    <Text className="text-white font-black text-[15px]">Fetching Location & Saving...</Text>
-                                </>
-                            ) : (
-                                <>
-                                    <MapPin size={18} color="#78350f" />
-                                    <Text className="text-amber-950 font-black text-[15px]">Save & Pin My GPS Location</Text>
-                                </>
-                            )}
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
         </View>
     );
 }

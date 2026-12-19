@@ -1,3 +1,5 @@
+import { useDestination } from '../hooks/useDestination';
+import LocationPickerModal from '../components/home/LocationPickerModal';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -77,18 +79,16 @@ function Checkout() {
         navigate = useNavigate();
     const pendingKey = ['pending-checkout', user?._id, cartShopId];
     const [initialAttempt] = useState(() => client.getQueryData(pendingKey));
-    const [point, setPoint] = useState(() =>
-        initialAttempt
-            ? {
-                  ...initialAttempt.body.deliveryLocation,
-                  label: 'Selected delivery location',
-              }
-            : null,
-    );
-    const [address, setAddress] = useState(
-            initialAttempt?.body.deliveryLocation.address || '',
-        ),
-        [instructions, setInstructions] = useState(
+    const { destination, choose } = useDestination();
+    const [picker, setPicker] = useState(false);
+    const point = initialAttempt ? { ...initialAttempt.body.deliveryLocation, label: 'Selected delivery location' } : destination;
+    const [other, setOther] = useState(!!initialAttempt?.body.recipient);
+    const [recipient, setRecipient] = useState(initialAttempt?.body.recipient || { name: '', phone: '' });
+    const [addressEdit, editAddress] = useState(null);
+    const addressKey = JSON.stringify([point?.lat, point?.lng, point?.address, point?.savedId]);
+    const address = addressEdit?.key === addressKey ? addressEdit.text : point?.address || '';
+    const setAddress = text => editAddress({ key: addressKey, text });
+    const [instructions, setInstructions] = useState(
             initialAttempt?.body.instructions || '',
         ),
         [phone, setPhone] = useState(initialAttempt?.body.customerPhone || '');
@@ -162,13 +162,15 @@ function Checkout() {
                 !preview.isError &&
                 !locating &&
                 !savingLocation &&
+                (!other || (recipient.name.trim() && /^[6-9]\d{9}$/.test(recipient.phone))) &&
                 (user.phone || /^\d{10}$/.test(phone))));
     const selectPoint = (value) => {
         gpsRequest.current?.abort();
         setLocating(false);
         setLocationError('');
         setError('');
-        setPoint(value);
+        choose(value);
+        editAddress(null);
         setShowSavePrompt(!value.savedId);
     };
     const locate = async () => {
@@ -193,8 +195,7 @@ function Checkout() {
             setLocationError('This saved address needs a valid location pin');
             return;
         }
-        selectPoint({ ...coordinates, savedId: saved._id, label: saved.name });
-        setAddress(saved.address || '');
+        selectPoint({ ...coordinates, savedId: saved._id, label: saved.name, address: saved.address || '' });
     };
     const saveLocation = async () => {
         if (!point || !locationName.trim() || !user || saveLock.current) return;
@@ -224,6 +225,9 @@ function Checkout() {
                 savedLocations: data.savedLocations,
                 locationsVersion: data.locationsVersion ?? 0,
             });
+            choose({ lat: point.lat, lng: point.lng, savedId: locationRetry.current.id,
+                label: locationName.trim(), address: address.trim() });
+            editAddress(null);
             setShowSavePrompt(false);
             toast.success('Location saved');
         } catch (error) {
@@ -254,6 +258,7 @@ function Checkout() {
                 },
                 instructions: instructions.trim(),
                 customerPhone: user.phone || phone,
+                ...(other ? { recipient: { ...recipient, name: recipient.name.trim() } } : {}),
             };
             orderRequest.current = {
                 key: crypto.randomUUID(),
@@ -305,6 +310,7 @@ function Checkout() {
     };
     return (
         <CartFrame shopId={cartShopId} shopName={quote?.shop?.name}>
+            <LocationPickerModal visible={picker} onClose={() => setPicker(false)} />
             <div className="checkout-scroll">
                 <form
                     id="checkout-form"
@@ -336,6 +342,7 @@ function Checkout() {
                             locating={locating}
                             locationError={locationError}
                             onGPS={locate}
+                            onMap={() => setPicker(true)}
                             onSaved={chooseSaved}
                             busy={locked || savingLocation}
                             quote={refreshing ? null : quote}
@@ -363,9 +370,27 @@ function Checkout() {
                                     placeholder="House number, lane or landmark"
                                 />
                             </label>
+                            <fieldset className="my-4" disabled={locked}>
+                                <legend className="font-bold mb-2">Who will receive the order?</legend>
+                                <div className="flex flex-wrap gap-4">
+                                    <label><input type="radio" name="recipient" checked={!other} onChange={() => setOther(false)} /> Myself</label>
+                                    <label><input type="radio" name="recipient" checked={other} onChange={() => setOther(true)} /> Someone else</label>
+                                </div>
+                                {other && <>
+                                    <label className="checkout-field">Recipient name
+                                        <input required maxLength={80} autoComplete="off" value={recipient.name}
+                                            onChange={e => setRecipient({ ...recipient, name: e.target.value })} />
+                                    </label>
+                                    <label className="checkout-field">Recipient mobile number
+                                        <input required type="tel" autoComplete="off" placeholder="10-digit mobile number" maxLength={10}
+                                            value={recipient.phone} onChange={e => setRecipient({ ...recipient, phone: e.target.value.replace(/\D/g, '') })} />
+                                    </label>
+                                    <p className="checkout-note">The vendor can call the recipient. Share the delivery OTP with them from My Orders when the order arrives.</p>
+                                </>}
+                            </fieldset>
                             {user && !user.phone && (
                                 <label className="checkout-field">
-                                    Phone number
+                                    Your phone number
                                     <input
                                         type="tel"
                                         inputMode="numeric"
@@ -462,7 +487,7 @@ function Checkout() {
                     <button
                         className="shopping-button primary"
                         disabled={locating || loading || savingLocation}
-                        onClick={locate}
+                        onClick={() => setPicker(true)}
                     >
                         {locating
                             ? 'Getting location...'

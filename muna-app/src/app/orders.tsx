@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Image, Linking } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Image, Linking, Share } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Clock, Package, CheckCircle2, Truck, XCircle } from 'lucide-react-native';
@@ -223,6 +223,19 @@ export default function OrdersScreen() {
                                     </View>
                                 ) : null}
 
+                                {order.recipient && (
+                                    <View className="py-3">
+                                        <Text className="text-slate-800 font-bold">Deliver to {order.recipient.name} · {order.recipient.phone}</Text>
+                                        {order.status === 'out_for_delivery' && order.deliveryOtp && (
+                                            <TouchableOpacity className="py-3" onPress={() => Share.share({
+                                                message: 'MUNA order #' + order._id.slice(-6).toUpperCase() + ' • Delivery OTP ' +
+                                                    order.deliveryOtp + '. Give this to the delivery person only after receiving the order.',
+                                            }).catch(() => Alert.alert('Could not share', 'Read the code to your recipient at delivery.'))}>
+                                                <Text className="text-emerald-700 font-bold">Share delivery OTP with recipient</Text>
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+                                )}
                                 {/* Delivery OTP */}
                                 {(order.status === 'pending' || order.status === 'accepted' || order.status === 'preparing' || order.status === 'out_for_delivery') && order.deliveryOtp && (
                                     <View className="mt-3 bg-amber-50 border border-amber-200 rounded-xl p-3 flex-row items-center justify-between shadow-sm">

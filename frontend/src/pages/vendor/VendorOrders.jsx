@@ -29,8 +29,8 @@ function shareOrder(order) {
       : "";
   const text = [
     `Order #${order._id.slice(-6).toUpperCase()}`,
-    order.customerId?.name,
-    order.customerId?.phone,
+    (order.recipient?.name || order.customerId?.name),
+    (order.recipient?.phone || order.customerId?.phone),
     location?.address,
     map,
     ...order.items.map(
@@ -156,7 +156,7 @@ export default function VendorOrders() {
               aria-label="Search orders"
               defaultValue={search}
               maxLength={100}
-              placeholder="Customer, phone or full order ID"
+              placeholder="Buyer, recipient, phone or order ID"
             />
           </div>
         </label>
@@ -273,7 +273,8 @@ export default function VendorOrders() {
                     </p>
                   </div>
                   <div className="vendor-order-customer">
-                    <strong>{order.customerId?.name || "Customer"}</strong>
+                    <strong>{order.recipient ? 'Deliver to ' + order.recipient.name : order.customerId?.name || 'Customer'}</strong>
+                    {order.recipient && <p>{order.recipient.phone} · Ordered by {order.customerId?.name || 'Customer'}</p>}
                     <p>
                       {order.deliveryLocation?.address || "Address unavailable"}
                     </p>
@@ -283,13 +284,13 @@ export default function VendorOrders() {
                       </p>
                     )}
                     <div>
-                      {order.customerId?.phone && (
+                      {(order.recipient?.phone || order.customerId?.phone) && (
                         <a
                           className="vendor-button"
-                          href={"tel:" + order.customerId.phone}
+                          href={"tel:" + (order.recipient?.phone || order.customerId.phone)}
                         >
                           <Phone size={15} />
-                          Call customer
+                          {order.recipient ? "Call recipient" : "Call customer"}
                         </a>
                       )}
                       {order.deliveryLocation?.lat != null &&
@@ -366,7 +367,7 @@ export default function VendorOrders() {
         <form className="vendor-form" onSubmit={save}>
           <p>
             Order #{confirmation?.order._id.slice(-6).toUpperCase()} ·{" "}
-            {confirmation?.order.customerId?.name || "Customer"}
+            {confirmation?.order.recipient?.name || confirmation?.order.customerId?.name || "Customer"}
           </p>
           {confirmation?.status === "delivered" && (
             <label className="vendor-field">

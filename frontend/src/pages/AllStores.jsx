@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useDestination } from '../hooks/useDestination';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { haversine, storeCategory } from '../utils/homeUtils.js';
 import StoreListing from '../components/home/StoreListing';
@@ -11,7 +12,7 @@ const IcoSearch = () => (
 );
 
 const AllStores = () => {
-    const [userLocation, setUserLocation] = useState(null);
+    const { destination: userLocation } = useDestination();
     const [activeCategory, setActiveCategory] = useState('All');
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -27,16 +28,6 @@ const AllStores = () => {
         },
     });
     const shops = useMemo(() => Array.isArray(shopsData) ? shopsData : [], [shopsData]);
-
-    /* ── Geolocation ── */
-    useEffect(() => {
-        if (!('geolocation' in navigator)) return;
-        navigator.geolocation.getCurrentPosition(
-            pos => setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-            (err) => console.warn("Geolocation Error:", err.message),
-            { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }
-        );
-    }, []);
 
     /* ── Derived Data ── */
     const categories = useMemo(() => {

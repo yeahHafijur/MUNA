@@ -8,6 +8,9 @@ test('only successful public resources can be persisted', () => {
         assert.equal(shouldPersistQuery({ queryKey: [key], state: { status: 'success' } }), false, key);
     }
     assert.equal(shouldPersistQuery({ queryKey: ['shops'], state: { status: 'success' } }), true);
+    for (const key of ['shops', 'featured-products', 'destination', 'delivery-quote']) {
+        assert.equal(shouldPersistQuery({ queryKey: [key, 0, 92], state: { status: 'success' } }), false);
+    }
     assert.equal(shouldPersistQuery({ queryKey: ['shops'], state: { status: 'error' } }), false);
 });
 

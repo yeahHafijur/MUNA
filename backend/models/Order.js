@@ -2,6 +2,13 @@ const mongoose = require('mongoose');
 
 const orderSchema = new mongoose.Schema({
     // 1. Order kisne kiya?
+    recipient: {
+        type: new mongoose.Schema({
+            name: { type: String, required: true, trim: true, maxlength: 80 },
+            phone: { type: String, required: true, match: /^[6-9]\d{9}$/ },
+        }, { _id: false }),
+        default: undefined,
+    },
     customerId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',

@@ -1,3 +1,5 @@
+import LocationPickerModal from '../components/home/LocationPickerModal';
+import { useDestination } from '../hooks/useDestination';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -87,7 +89,10 @@ export default function Search() {
         );
         return () => clearTimeout(timer);
     }, [draft, committed, params, setParams]);
+    const [showPicker, setShowPicker] = useState(false);
+    const { destination } = useDestination();
     const request = new URLSearchParams({
+        ...(destination ? { lat: destination.lat, lng: destination.lng } : {}),
         q: committed,
         page,
         shopPage,
@@ -164,6 +169,19 @@ export default function Search() {
                     )}
                 </form>
             </header>
+            <button type="button" onClick={() => setShowPicker(true)}
+                className="w-full text-left text-sm text-amber-900 bg-amber-50 px-5 py-3 font-semibold truncate">
+                Deliver to · {destination?.label || 'Choose location'} ▾
+            </button>
+            <LocationPickerModal visible={showPicker} onClose={(changed) => {
+                setShowPicker(false);
+                if (changed) {
+                    const next = new URLSearchParams(params);
+                    next.delete('page');
+                    next.delete('shopPage');
+                    setParams(next, { replace: true });
+                }
+            }} />
             {!hasQuery ? (
                 <div className="shopping-search-initial">
                     <h1>Search MUNA</h1>

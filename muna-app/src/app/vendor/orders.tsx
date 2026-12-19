@@ -107,7 +107,7 @@ export default function VendorOrders() {
                 <View className="flex-row justify-between items-start mb-3">
                     <View>
                         <Text className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">ORDER #{order._id?.slice(-6).toUpperCase()}</Text>
-                        <Text className="font-bold text-slate-900 text-[15px]">{order.customerId?.name || 'Guest'}</Text>
+                        <Text className="font-bold text-slate-900 text-[15px]">{order.recipient ? 'Deliver to ' + order.recipient.name : order.customerId?.name || 'Guest'}</Text>
                     </View>
                     <View className="px-2.5 py-1 rounded-md border" style={{
                         backgroundColor: order.status === 'delivered' ? '#f0fdf4' : order.status === 'cancelled' ? '#fef2f2' : '#f8fafc',
@@ -122,7 +122,7 @@ export default function VendorOrders() {
                 </View>
                 <View className="flex-row justify-between items-end">
                     <View className="flex-col gap-1">
-                        <Text className="text-slate-600 font-medium text-[13px]">📞 {order.customerId?.phone || 'No Phone'}</Text>
+                        <Text className="text-slate-600 font-medium text-[13px]">📞 {(order.recipient?.phone || order.customerId?.phone) || 'No Phone'}</Text>
                         <Text className="text-slate-500 font-medium text-[13px]">⏱️ {order.createdAt ? formatTime(order.createdAt) : '--:--'}</Text>
                     </View>
                     <View className="items-end">

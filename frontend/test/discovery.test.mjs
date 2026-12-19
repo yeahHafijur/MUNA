@@ -17,3 +17,19 @@ test('legacy category spellings share one display filter', () => {
     assert.equal(storeCategory('Groceries'), 'Grocery');
     assert.equal(storeCategory('  Fresh   Produce '), 'Fresh Produce');
 });
+
+import { deliveryMap, parsePin } from '../src/utils/deliveryMap.js';
+
+test('delivery map preserves centre, longitude direction and valid pasted pins', () => {
+    const pin = parsePin('26.754, 92.106');
+    assert.deepEqual(pin, { lat: 26.754, lng: 92.106 });
+    assert.equal(parsePin('91, 181'), null);
+    assert.equal(parsePin('abc,0'), null);
+    assert.deepEqual(parsePin('0,0'), { lat: 0, lng: 0 });
+    const map = deliveryMap(pin, 17, 360, 220);
+    assert.ok(Math.abs(map.move(0, 0).lat - pin.lat) < 1e-8);
+    assert.ok(Math.abs(map.move(0, 0).lng - pin.lng) < 1e-8);
+    assert.ok(map.move(50, 50).lng > pin.lng);
+    assert.ok(map.move(50, 50).lat < pin.lat);
+    assert.ok(map.tiles.length > 0 && map.tiles.length <= 6);
+});

@@ -1,3 +1,4 @@
+import { useDestination } from '@/hooks/useDestination';
 import ShopCard from '@/components/ShopCard';
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -10,11 +11,13 @@ export default function AllStoresScreen() {
     const router = useRouter();
     const { category, lat, lng } = useLocalSearchParams();
 
-    const latitude = Number(lat), longitude = Number(lng);
+    const { destination, ready } = useDestination();
+    const latitude = destination?.lat ?? Number(lat), longitude = destination?.lng ?? Number(lng);
     const hasLocation = Number.isFinite(latitude) && Number.isFinite(longitude) &&
         Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
     const params = hasLocation ? { lat: latitude, lng: longitude } : undefined;
     const { data: shops = [], isLoading } = useQuery({
+        enabled: ready,
         queryKey: ['shops', params?.lat, params?.lng],
         queryFn: async ({ signal }) => (await api.get('/api/shops', { signal, params })).data,
     });

@@ -8,49 +8,44 @@ import api from '@/api/api';
 
 import CartItems from '@/components/cart/CartItems';
 import CartLocation from '@/components/cart/CartLocation';
+import { useDestination } from '@/hooks/useDestination';
+import { useQuery } from '@tanstack/react-query';
 import CartSummary from '@/components/cart/CartSummary';
 
 export default function CartScreen() {
+    const { user } = useAuth();
+    const { cartShopId } = useCart();
+    return <Checkout key={(user?._id || 'guest') + ':' + cartShopId} />;
+}
+
+function Checkout() {
     const router = useRouter();
     const { cartItems, cartShopId, getTotal, clearCart, updateQuantity, removeFromCart } = useCart();
     const { user, token, login } = useAuth();
 
-    const [gpsLocation, setGpsLocation] = useState<any>(null);
-    const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
-    const [distance, setDistance] = useState<number | null>(null);
+    const { destination: gpsLocation, ready } = useDestination();
+    const [other, setOther] = useState(false);
+    const [recipientName, setRecipientName] = useState('');
+    const [recipientPhone, setRecipientPhone] = useState('');
     const [instructions, setInstructions] = useState('');
     const [loading, setLoading] = useState(false);
     const [showPhoneModal, setShowPhoneModal] = useState(false);
     const [phoneNumber, setPhoneNumber] = useState('');
     const [savingPhone, setSavingPhone] = useState(false);
-    const [quoteShopId, setQuoteShopId] = useState<string | null>(null);
-    const [quoting, setQuoting] = useState(false);
-    const quoteVersion = useRef(0);
     const submitting = useRef(false);
     const orderRequest = useRef<{ fingerprint: string; key: string } | null>(null);
     const currentUser = useRef(user);
     currentUser.current = user;
 
-    const locationReady = gpsLocation && deliveryFee !== null && quoteShopId === cartShopId && !quoting;
-
-    const handleLocationDetermined = async (addr: any) => {
-        const version = ++quoteVersion.current;
-        setQuoting(true);
-        setDeliveryFee(null);
-        setQuoteShopId(null);
-        setGpsLocation({ lat: addr.lat, lng: addr.lng, text: addr.address });
-        try {
-            const res = await api.post(`/api/shops/${cartShopId}/calculate-delivery`, { lat: addr.lat, lng: addr.lng });
-            if (version !== quoteVersion.current) return;
-            setDeliveryFee(res.data.deliveryFee);
-            setQuoteShopId(cartShopId);
-            setDistance(res.data.distance);
-        } catch (err: any) {
-            if (version !== quoteVersion.current) return;
-            Alert.alert('Error', err.response?.data?.message || 'Could not calculate delivery fee');
-            setGpsLocation(null);
-        } finally { if (version === quoteVersion.current) setQuoting(false); }
-    };
+    const quote = useQuery({
+        queryKey: ['delivery-quote', cartShopId, gpsLocation?.lat, gpsLocation?.lng],
+        enabled: ready && !!gpsLocation && !!cartShopId && cartItems.length > 0 && !loading,
+        queryFn: async ({ signal }) => (await api.post('/api/shops/' + cartShopId + '/calculate-delivery',
+            { lat: gpsLocation?.lat, lng: gpsLocation?.lng }, { signal })).data,
+        staleTime: 0, retry: false, refetchInterval: 60000,
+    });
+    const deliveryFee = quote.isError || quote.isFetching ? null : quote.data?.deliveryFee ?? null;
+    const locationReady = ready && gpsLocation && deliveryFee !== null;
 
     const handleCheckout = async () => {
         if (submitting.current) return;
@@ -61,8 +56,13 @@ export default function CartScreen() {
             ]);
             return;
         }
-        if (!locationReady) {
+        if (!locationReady || !gpsLocation) {
             Alert.alert('Location Required', 'Please provide your location to calculate delivery fee.');
+            return;
+        }
+
+        if (other && (!recipientName.trim() || !/^[6-9]\d{9}$/.test(recipientPhone))) {
+            Alert.alert('Recipient details', 'Enter a name and a valid 10-digit mobile number.');
             return;
         }
 
@@ -87,13 +87,15 @@ export default function CartScreen() {
                 totalAmount: finalTotal,
                 deliveryFee,
                 deliveryLocation: {
-                    address: gpsLocation.text || 'GPS Location',
+                    address: gpsLocation.address || gpsLocation.label || 'GPS Location',
                     lat: gpsLocation.lat,
                     lng: gpsLocation.lng
                 },
                 customerLocationLat: gpsLocation.lat,
                 customerLocationLng: gpsLocation.lng,
-                distance,
+                distance: quote.data.distance,
+                expectedTotal: finalTotal,
+                ...(other ? { recipient: { name: recipientName.trim(), phone: recipientPhone } } : {}),
                 instructions: instructions.trim(),
                 paymentMethod: 'cash'
             };
@@ -109,6 +111,7 @@ export default function CartScreen() {
                 { text: 'View Orders', onPress: () => router.push('/orders') }
             ]);
         } catch (err: any) {
+            if (err.response?.status === 409) void quote.refetch();
             Alert.alert('Checkout Error', err.response?.data?.message || 'Something went wrong');
         } finally {
             submitting.current = false;
@@ -185,10 +188,29 @@ export default function CartScreen() {
                     deliveryFee={deliveryFee}
                 />
 
-                <CartLocation 
-                    onLocationDetermined={handleLocationDetermined}
-                    locationReady={locationReady}
-                />
+                <CartLocation destination={gpsLocation} busy={loading || !ready} quoting={quote.isFetching}
+                    error={quote.isError ? (quote.error as any)?.response?.data?.message || 'Delivery check failed.' : ''}
+                    retry={() => quote.refetch()} />
+
+                <View className="bg-white rounded-3xl p-5 mb-5 gap-3 border border-slate-100">
+                    <Text className="font-bold text-slate-900">Who will receive the order?</Text>
+                    <View className="flex-row gap-2">
+                        {[false, true].map(value => (
+                            <TouchableOpacity key={String(value)} disabled={loading} accessibilityRole="radio"
+                                accessibilityState={{ checked: other === value }} onPress={() => setOther(value)}
+                                className={other === value ? 'rounded-xl bg-amber-100 p-3' : 'rounded-xl bg-slate-100 p-3'}>
+                                <Text className="font-semibold">{value ? 'Someone else' : 'Myself'}</Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                    {other && <>
+                        <TextInput className="bg-slate-50 rounded-xl p-3" placeholder="Recipient name" maxLength={80}
+                            editable={!loading} value={recipientName} onChangeText={setRecipientName} />
+                        <TextInput className="bg-slate-50 rounded-xl p-3" placeholder="Recipient mobile number" maxLength={10}
+                            editable={!loading} keyboardType="phone-pad" value={recipientPhone} onChangeText={v => setRecipientPhone(v.replace(/\D/g, ''))} />
+                        <Text className="text-slate-600">The vendor can call the recipient. Share the delivery OTP from My Orders when the order arrives.</Text>
+                    </>}
+                </View>
 
                 {/* Instructions Input */}
                 <View className="bg-white rounded-3xl p-5 mb-5 shadow-sm border border-slate-100">

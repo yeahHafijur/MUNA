@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View, TouchableOpacity, Text } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import * as Location from 'expo-location';
+import { useDestination } from '@/hooks/useDestination';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,12 +25,6 @@ import { useRouter } from 'expo-router';
 import { Navigation, ShoppingCart } from 'lucide-react-native';
 
 
-type UserLocation = {
-  lat: number;
-  lng: number;
-  label?: string;
-};
-
 const defaultCategories = [
   { name: 'All' },
   { name: 'Kirana & Grocery' },
@@ -48,54 +42,12 @@ export default function HomeScreen() {
   const router = useRouter();
   const { cartItems, getTotal } = useCart();
   const { user } = useAuth();
-  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
+  const { destination: userLocation, ready: locationReady } = useDestination(true);
   const [activeCategory, setActiveCategory] = useState('All');
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const insets = useSafeAreaInsets();
-
-  const [locationReady, setLocationReady] = useState(false);
-  const fetchGPSLocation = useCallback(async () => {
-    try {
-      let permission = await Location.getForegroundPermissionsAsync();
-      if (permission.status !== 'granted') {
-        permission = await Location.requestForegroundPermissionsAsync();
-      }
-      if (permission.status !== 'granted') return;
-
-      const position =
-        (await Location.getLastKnownPositionAsync({ maxAge: 5 * 60 * 1000 })) ||
-        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-      if (!position) return;
-
-      const baseLocation: UserLocation = {
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-      };
-
-      setUserLocation({ ...baseLocation, label: 'Current location' });
-      setLocationReady(true);
-      const addresses = await Location.reverseGeocodeAsync({
-        latitude: baseLocation.lat,
-        longitude: baseLocation.lng,
-      });
-      const address = addresses[0];
-      const label = [address?.district || address?.city, address?.region].filter(Boolean).join(', ');
-
-      if (label) setUserLocation(current =>
-        current?.lat === baseLocation.lat && current.lng === baseLocation.lng
-          ? { ...current, label } : current);
-    } catch {
-      // The home remains fully usable when location is unavailable.
-    }
-  }, []);
-
-  useEffect(() => {
-    const timeout = setTimeout(() => setLocationReady(true), 150);
-    void fetchGPSLocation().finally(() => setLocationReady(true));
-    return () => clearTimeout(timeout);
-  }, [fetchGPSLocation]);
 
   const {
     data: shops = [],
@@ -103,22 +55,15 @@ export default function HomeScreen() {
     refetch: refetchShops,
   } = useQuery({
     queryKey: ['shops', userLocation?.lat, userLocation?.lng],
-    enabled: locationReady || !!userLocation,
+    enabled: locationReady,
     queryFn: async ({ signal }) => {
       const params = userLocation ? { lat: userLocation.lat, lng: userLocation.lng } : undefined;
       return (await api.get('/api/shops', { signal, params })).data;
     },
   });
 
-  // The location picker also needs shops outside the current delivery radius.
-  const { data: locationShops } = useQuery({
-    queryKey: ['shops', undefined, undefined],
-    enabled: showLocationModal && !!userLocation,
-    queryFn: async ({ signal }) => (await api.get('/api/shops', { signal })).data,
-  });
-
   const { data: featuredProducts = [], refetch: refetchProducts } = useQuery({
-    enabled: locationReady || !!userLocation,
+    enabled: locationReady,
     queryKey: ['featured-products', userLocation?.lat, userLocation?.lng],
     queryFn: async ({ signal }) => {
       const params = userLocation ? { lat: userLocation.lat, lng: userLocation.lng } : undefined;
@@ -223,7 +168,7 @@ export default function HomeScreen() {
           
           {/* HEADER (Scrolls away natively) */}
         <HomeHeader 
-          userLocation={userLocation} 
+          userLocation={userLocation ?? null}
           onPressLocation={() => setShowLocationModal(true)}
         />
 
@@ -275,7 +220,7 @@ export default function HomeScreen() {
               setActiveCategory={setActiveCategory}
               showAllCategories={showAllCategories}
               setShowAllCategories={setShowAllCategories}
-              userLocation={userLocation}
+              userLocation={userLocation ?? null}
             />
           </View> 
           */}
@@ -294,7 +239,7 @@ export default function HomeScreen() {
               setActiveCategory={setActiveCategory}
               limit={6}
               showViewAll={true}
-              userLocation={userLocation}
+              userLocation={userLocation ?? null}
             />
           </View>
           
@@ -337,13 +282,6 @@ export default function HomeScreen() {
         <LocationPickerModal
           visible={showLocationModal}
           onClose={() => setShowLocationModal(false)}
-          onSelectGPS={() => {
-            fetchGPSLocation();
-          }}
-          onSelectLocation={(loc) => {
-            setUserLocation(loc);
-          }}
-          shops={locationShops ?? shops}
         />
       )}
     </View>

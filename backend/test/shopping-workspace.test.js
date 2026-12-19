@@ -140,6 +140,37 @@ describe('Cart and search workspace', { concurrency: false }, () => {
         await Shop.updateOne({ _id: shop.id }, { isActive: false });
         assert.equal((await request(url)).status, 404);
     });
+    it('searches public areas on demand, caches responses and rejects phone numbers', async () => {
+        const original = global.fetch;
+        let calls = 0;
+        const stub = mock.method(global, 'fetch', async (url, options) => {
+            if (!(url instanceof URL)) return original(url, options);
+            calls++;
+            assert.equal(url.searchParams.get('countrycodes'), 'in');
+            assert.equal(url.searchParams.get('q'), 'Udalguri');
+            return Response.json([{ lat: '26.75', lon: '92.1', display_name: 'Udalguri, Assam' },
+                { lat: '999', lon: 'invalid', display_name: 'Invalid' }]);
+        });
+        try {
+            assert.equal((await request('/api/search/places?q=9876543210')).status, 400);
+            const result = await request('/api/search/places?q=Udalguri');
+            assert.deepEqual(result.body, [{ lat: 26.75, lng: 92.1, label: 'Udalguri, Assam' }]);
+            assert.deepEqual((await request('/api/search/places?q=udalguri')).body, result.body);
+            assert.equal(calls, 1);
+        } finally { stub.mock.restore(); }
+    });
+    it('limits search to shops serving the selected pin before counting results', async () => {
+        await Shop.init();
+        for (const term of ['Milk', 'Local']) {
+            const key = term === 'Milk' ? 'products' : 'shops';
+            const url = '/api/search?q=' + term;
+            const near = await request(url + '&lat=0&lng=0');
+            assert.equal(near.body.pagination[key].total, 1);
+            const far = await request(url + '&lat=1&lng=0');
+            assert.equal(far.body.pagination[key].total, 0);
+            assert.equal((await request(url + '&lat=0')).status, 400);
+        }
+    });
     it('excludes hidden, pending, suspended and archived products before search pagination', async () => {
         await Product.create({
             name: 'Milk hidden',

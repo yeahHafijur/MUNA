@@ -1,3 +1,4 @@
+const { coordinates } = require('../utils/delivery');
 const Shop = require('../models/Shop');
 const Product = require('../models/Product');
 const Category = require('../models/ItemCategory');
@@ -49,6 +50,21 @@ const globalSearch = async (req, res) => {
             availableOnly = req.query.available === 'true';
         const shopFilter = { isActive: { $ne: false }, archivedAt: null };
         if (availableOnly) shopFilter.isOpen = true;
+        // Filter before both pagination facets so counts and product pages stay accurate.
+        if (req.query.lat !== undefined || req.query.lng !== undefined) {
+            const point = coordinates(req.query.lat, req.query.lng);
+            if (!point) return res.status(400).json({ message: 'Invalid delivery location' });
+            const nearby = await Shop.aggregate([
+                { $geoNear: {
+                    near: { type: 'Point', coordinates: [point.lng, point.lat] },
+                    spherical: true, distanceField: 'km', distanceMultiplier: 0.001,
+                    query: { ...shopFilter },
+                } },
+                { $match: { $expr: { $lte: ['$km', { $ifNull: ['$deliverySettings.maxRange', 5] }] } } },
+                { $project: { _id: 1 } },
+            ]).option({ maxTimeMS: 5000 });
+            shopFilter._id = { $in: nearby.map(shop => shop._id) };
+        }
         const [shopResult, productResult] = await Promise.all([
             Shop.aggregate([
                 {

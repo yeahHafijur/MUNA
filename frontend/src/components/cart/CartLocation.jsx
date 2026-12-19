@@ -7,6 +7,7 @@ export default function CartLocation({
     locating,
     locationError,
     onGPS,
+    onMap,
     onSaved,
     busy,
     quote,
@@ -51,9 +52,12 @@ export default function CartLocation({
                 )}
                 {locating
                     ? 'Getting location...'
-                    : point && !point.savedId
+                    : point?.label === "Current GPS location"
                       ? 'Refresh GPS location'
                       : 'Use current GPS location'}
+            </button>
+            <button type="button" className="shopping-button" disabled={busy || locating} onClick={onMap}>
+                Search area or choose on map
             </button>
             {point && (
                 <div className="checkout-location-line">

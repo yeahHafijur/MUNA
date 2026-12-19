@@ -103,6 +103,15 @@ export const AuthProvider = ({ children }) => {
         if (accountId.current !== userData._id) {
             socket.disconnect();
             await clearSessionQueries();
+            if (!accountId.current) {
+                try {
+                    const guest = sessionStorage.getItem('muna.destination.guest');
+                    if (guest) {
+                        localStorage.setItem('muna.destination.' + userData._id, guest);
+                        sessionStorage.removeItem('muna.destination.guest');
+                    }
+                } catch { /* Storage may be unavailable. */ }
+            }
         }
         accountId.current = userData._id;
         sessionGeneration.current++;

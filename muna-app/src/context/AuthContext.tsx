@@ -74,6 +74,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (accountId.current !== userData._id) {
       await queryClient.cancelQueries();
       queryClient.clear();
+      if (!accountId.current) {
+        try {
+          const guest = await SecureStore.getItemAsync('muna.destination.guest');
+          if (guest) {
+            await SecureStore.setItemAsync('muna.destination.' + userData._id, guest);
+            await SecureStore.deleteItemAsync('muna.destination.guest');
+          }
+        } catch { /* Login still works without local storage. */ }
+      }
     }
     accountId.current = userData._id;
     setUser(userData);

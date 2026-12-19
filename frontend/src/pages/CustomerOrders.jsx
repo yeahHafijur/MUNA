@@ -4,6 +4,20 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 
+async function shareDeliveryCode(order) {
+    const text = 'MUNA order #' + order._id.slice(-6).toUpperCase() + ' • Delivery OTP ' +
+        order.deliveryOtp + '. Give this to the delivery person only after receiving the order.';
+    try {
+        if (navigator.share) await navigator.share({ text });
+        else {
+            await navigator.clipboard.writeText(text);
+            toast.success('Copied. Send it privately to your recipient.');
+        }
+    } catch (error) {
+        if (error.name !== 'AbortError') toast.error('Could not share. Read the code to your recipient at delivery.');
+    }
+}
+
 const IconBack = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>;
 const IcoCalendar = () => <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>;
 
@@ -229,6 +243,17 @@ const CustomerOrders = () => {
                                         </div>
                                     )}
 
+                                    {order.recipient && (
+                                        <div className="py-2 text-sm text-slate-700">
+                                            <strong>Deliver to {order.recipient.name}</strong> · {order.recipient.phone}
+                                            {order.status === 'out_for_delivery' && order.deliveryOtp && (
+                                                <button type="button" className="block py-3 font-bold text-emerald-700"
+                                                    onClick={() => shareDeliveryCode(order)}>
+                                                    {navigator.share ? 'Share delivery OTP' : 'Copy delivery OTP'} for recipient
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
                                     {isActiveStatus && order.deliveryOtp && (
                                         <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between shadow-sm">
                                             <div className="flex items-center gap-2">

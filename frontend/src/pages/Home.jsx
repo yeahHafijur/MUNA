@@ -14,7 +14,6 @@ import PromoBanners from '../components/home/PromoBanners';
 import DailyMarketBanner from '../components/home/DailyMarketBanner';
 import GlobalSearchBar from '../components/home/GlobalSearchBar';
 import Bestsellers from '../components/home/Bestsellers';
-import CuratedCollections from '../components/home/CuratedCollections';
 import StoreListing from '../components/home/StoreListing';
 import QuickDeliveryStores from '../components/home/QuickDeliveryStores';
 import BecomeSellerCTA from '../components/home/BecomeSellerCTA';
@@ -204,7 +203,6 @@ const Home = () => {
                         <DailyMarketBanner navigate={navigate} />
                         {preferencesReady && !lowData && <>
                             <QuickDeliveryStores shops={sortedShops} />
-                            <CuratedCollections featuredProducts={safeFeaturedProducts} />
                         </>}
                         {/* ═══ SECTION: CTA & FOOTER ═══ */}
                     <section className="mt-6 bg-slate-50 border-t border-slate-100">

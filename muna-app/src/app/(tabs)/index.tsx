@@ -19,7 +19,6 @@ import QuickDeliveryStores from '@/components/home/QuickDeliveryStores';
 import BecomeSellerCTA from '@/components/home/BecomeSellerCTA';
 import HowItWorks from '@/components/home/HowItWorks';
 import HomeFooter from '@/components/home/HomeFooter';
-import CuratedCollections from '@/components/home/CuratedCollections';
 import { haversine } from '@/utils/homeUtils';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -216,7 +215,6 @@ export default function HomeScreen() {
             <DailyMarketBanner />
             {!lowData && preferencesReady && <>
               <QuickDeliveryStores shops={sortedShops} />
-              <CuratedCollections featuredProducts={featuredProducts} />
             </>}
               {/* CTA & FOOTER */}
           <View className="mt-2 bg-slate-50">

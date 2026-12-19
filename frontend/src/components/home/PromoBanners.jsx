@@ -47,7 +47,7 @@ function PromoBanners() {
         );
     }
     return (
-        <div className="max-w-3xl mx-auto px-4 pt-3 pb-1">
+        <div className="w-full min-w-0 max-w-3xl mx-auto px-4 pt-3 pb-1">
             <div ref={rail} onTouchStart={() => setPaused(true)} onTouchEnd={() => setPaused(false)}
                 onTouchCancel={() => setPaused(false)} className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 onScroll={({ currentTarget: el }) => setActive(Math.round(el.scrollLeft / (el.firstElementChild.offsetWidth + 14)))}>

@@ -38,8 +38,11 @@ export const formatDate = (d: Date): string => {
  * Construct a full image URL from a relative or absolute path.
  * Eliminates the repeated `startsWith('http')` check across 6+ files.
  */
-export const getImageUrl = (path: string | undefined | null): string | null => {
+export const getImageUrl = (path: string | undefined | null, lowData = false, width = 320): string | null => {
   if (!path) return null;
-  if (path.startsWith('http')) return path;
+  if (lowData && path.startsWith('https://res.cloudinary.com/') && !path.includes('q_auto')) {
+        return path.replace('/upload/', '/upload/f_auto,q_auto:low,w_' + width + ',c_limit/');
+      }
+      if (path.startsWith('http')) return path;
   return `https://www.munahut.in${path}`;
 };

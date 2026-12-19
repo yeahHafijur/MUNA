@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Minus, Plus, Trash2, ShoppingBag } from 'lucide-react-native';
@@ -10,11 +11,12 @@ interface CartItemsProps {
 }
 
 const CartItems: React.FC<CartItemsProps> = ({ busy, cartItems, updateQuantity, removeFromCart }) => {
+    const { t } = usePreferences();
     return (
         <View className="bg-white rounded-2xl p-4 border border-slate-200 mb-4">
             <View className="flex-row gap-2 items-center mb-4">
                 <View className="bg-amber-50 rounded-xl p-2"><ShoppingBag size={17} color="#a35a00" /></View>
-                <Text className="text-base font-bold text-slate-900">Your items ({cartItems.reduce((sum, item) => sum + item.quantity, 0)})</Text>
+                <Text className="text-base font-bold text-slate-900">{t('Your items')} ({cartItems.reduce((sum, item) => sum + item.quantity, 0)})</Text>
             </View>
             
             <View className="gap-5">

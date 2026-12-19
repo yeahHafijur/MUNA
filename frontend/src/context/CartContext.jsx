@@ -144,6 +144,7 @@ export const CartProvider = ({ children }) => {
                 cartRevision: state.revision,
                 addToCart,
                 overrideAndReplaceCart,
+                replaceCart: (shopId, items) => commit(normalizeCart({ shopId, items })),
                 updateQuantity,
                 removeFromCart,
                 clearCart,

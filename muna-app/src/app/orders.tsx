@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import { usePreferences } from '../hooks/usePreferences';
+import BuyAgain from '../components/BuyAgain';
+    import React, { useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Image, Linking, Share } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -39,15 +41,17 @@ const getStatusIcon = (status: string) => {
 
 
 export default function OrdersScreen() {
+    const { t } = usePreferences();
     const router = useRouter();
-    const { token } = useAuth();
+    const { user } = useAuth();
     const queryClient = useQueryClient();
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
     const [cancellingId, setCancellingId] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<'active' | 'history'>('active');
 
     const { data: orders = [], isLoading } = useQuery({
-        queryKey: ['customer-orders'],
+        queryKey: ['customer-orders', user?._id],
+        enabled: !!user,
         queryFn: async () => {
             const res = await api.get('/api/orders/customer');
             return res.data?.orders || [];
@@ -67,7 +71,7 @@ export default function OrdersScreen() {
                         setCancellingId(orderId);
                         try {
                             await api.put(`/api/orders/${orderId}/cancel`);
-                            queryClient.setQueryData(['customer-orders'], (old: any) =>
+                            queryClient.setQueryData(['customer-orders', user?._id], (old: any) =>
                                 old.map((o: any) => o._id === orderId ? { ...o, status: 'cancelled' } : o)
                             );
                             Alert.alert('Success', 'Order cancelled successfully.');
@@ -102,7 +106,7 @@ export default function OrdersScreen() {
                 <TouchableOpacity onPress={() => router.back()} className="p-1">
                     <ArrowLeft size={24} color="#0f172a" />
                 </TouchableOpacity>
-                <Text className="text-[18px] font-black text-slate-900">Your Orders</Text>
+                <Text className="text-[18px] font-black text-slate-900">{t('My Orders')}</Text>
             </View>
 
             {/* Tabs */}
@@ -111,13 +115,13 @@ export default function OrdersScreen() {
                     onPress={() => setActiveTab('active')}
                     className={`flex-1 py-2.5 rounded-xl items-center justify-center ${activeTab === 'active' ? 'bg-amber-500' : 'bg-slate-200/60'}`}
                 >
-                    <Text className={`text-[14px] font-black ${activeTab === 'active' ? 'text-amber-950' : 'text-slate-500'}`}>Active</Text>
+                    <Text className={`text-[14px] font-black ${activeTab === 'active' ? 'text-amber-950' : 'text-slate-500'}`}>{t('Active')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                     onPress={() => setActiveTab('history')}
                     className={`flex-1 py-2.5 rounded-xl items-center justify-center ${activeTab === 'history' ? 'bg-amber-500' : 'bg-slate-200/60'}`}
                 >
-                    <Text className={`text-[14px] font-black ${activeTab === 'history' ? 'text-amber-950' : 'text-slate-500'}`}>History</Text>
+                    <Text className={`text-[14px] font-black ${activeTab === 'history' ? 'text-amber-950' : 'text-slate-500'}`}>{t('History')}</Text>
                 </TouchableOpacity>
             </View>
 
@@ -153,7 +157,7 @@ export default function OrdersScreen() {
                                     </View>
                                     <View>
                                         <Text className="text-white font-bold text-[14px]">{deliveredOrders.length}</Text>
-                                        <Text className="text-slate-400 font-medium text-[11px]">Delivered</Text>
+                                        <Text className="text-slate-400 font-medium text-[11px]">{t('Delivered')}</Text>
                                     </View>
                                 </View>
                                 <View className="w-[1px] h-full bg-slate-800 mx-2" />
@@ -163,7 +167,7 @@ export default function OrdersScreen() {
                                     </View>
                                     <View>
                                         <Text className="text-white font-bold text-[14px]">{cancelledCount}</Text>
-                                        <Text className="text-slate-400 font-medium text-[11px]">Cancelled</Text>
+                                        <Text className="text-slate-400 font-medium text-[11px]">{t('Cancelled')}</Text>
                                     </View>
                                 </View>
                             </View>
@@ -197,7 +201,7 @@ export default function OrdersScreen() {
                                     <View className={`px-2.5 py-1 rounded-lg border ${bgColor} ${borderColor} flex-row items-center gap-1.5 shadow-sm`}>
                                         {getStatusIcon(order.status)}
                                         <Text className={`text-[11px] font-black uppercase ${textColor}`}>
-                                            {STATUS_LABELS[order.status] || order.status}
+                                            {t(STATUS_LABELS[order.status] || order.status)}
                                         </Text>
                                     </View>
                                 </View>
@@ -259,9 +263,10 @@ export default function OrdersScreen() {
                                 )}
 
                                 {/* Expanded Details */}
-                                {isExpanded && (
+                                {order.status === 'delivered' && order.shopId && <BuyAgain order={order} />}
+                                    {isExpanded && (
                                     <View className="mt-4 pt-4 border-t border-slate-100 border-dashed">
-                                        <Text className="text-[12px] font-black text-slate-400 mb-3 uppercase tracking-wider">Order Items</Text>
+                                        <Text className="text-[12px] font-black text-slate-400 mb-3 uppercase tracking-wider">{t('Order Items')}</Text>
                                         <View className="gap-2.5 mb-4">
                                             {order.items?.map((item: any, idx: number) => (
                                                 <View key={idx} className="flex-row items-start justify-between gap-3 pb-2 border-b border-slate-100 last:border-0 last:pb-0">

@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import ShopCard from '@/components/ShopCard';
 import React, { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -24,7 +25,8 @@ const StoreListing: React.FC<StoreListingProps> = ({
   userLocation,
 }) => {
   const router = useRouter();
-  const displayShops = limit ? sortedShops.slice(0, limit) : sortedShops;
+  const { t } = usePreferences();
+    const displayShops = limit ? sortedShops.slice(0, limit) : sortedShops;
 
   return (
     <View className="px-4 pt-2 pb-6 md:mx-4" id="store-listing">
@@ -34,7 +36,7 @@ const StoreListing: React.FC<StoreListingProps> = ({
           <View className="flex-row items-center gap-2.5">
             <View className="w-1.5 h-6 bg-amber-400 rounded-full" />
             <Text className="text-[18px] font-black text-slate-900 tracking-tight leading-none">
-              {activeCategory !== 'All' ? `${activeCategory} Stores` : 'Nearby Shops'}
+              {activeCategory !== 'All' ? `${activeCategory} Stores` : t('Nearby Shops')}
             </Text>
           </View>
           <Text className="text-[11px] font-bold text-slate-400 mt-1.5 pl-4">

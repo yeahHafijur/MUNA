@@ -1,18 +1,21 @@
+import { optimizeImage } from '../../utils/imageUtils';
+import { usePreferences } from '../../hooks/usePreferences';
 import { memo } from 'react';
 
 const PromoBanners = ({ banners }) => {
+    const { lowData } = usePreferences();
     return (
         <div className="px-4 pt-5 pb-1">
             <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 
                 {banners && banners.length > 0 ? (
-                    banners.map((b, idx) => (
+                    banners.map(b => (
                         <div 
                             key={b._id} 
                             onClick={() => { if(b.link) window.location.href = b.link; }}
                             className="snap-center shrink-0 w-[88vw] sm:w-[380px] h-[170px] rounded-[22px] overflow-hidden shadow-[0_6px_24px_rgba(0,0,0,0.08)] active:scale-[0.98] transition-transform cursor-pointer relative"
                         >
-                            <img src={b.image} alt="Promo Banner" className="w-full h-full object-cover" />
+                            <img src={optimizeImage(b.image, lowData ? 480 : 960, lowData)} alt="Promo Banner" className="w-full h-full object-cover" />
                         </div>
                     ))
                 ) : (

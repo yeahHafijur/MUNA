@@ -1,3 +1,4 @@
+import { usePreferences } from '../hooks/usePreferences';
 import React, { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -27,11 +28,12 @@ const ProductCard: React.FC<ProductCardProps> = memo(({
   const discount = mrp > currentPrice ? Math.floor(100 * (mrp - currentPrice) / mrp) : 0;
   const shop = typeof product.shopId === 'object' ? product.shopId : undefined;
   const closed = product.shopIsOpen === false || shop?.isOpen === false;
+  const { t, lowData } = usePreferences();
   const status = closed ? 'Shop closed' : product.inStock === false ? 'Out of stock' : '';
   const category = typeof product.category === 'string' ? product.category : product.category?.name;
   const unit = product.quantity || (category && !/^[a-f\d]{24}$/i.test(category) ? category : '');
   const [failed, setFailed] = React.useState<string>();
-  const image = getImageUrl(product.image);
+  const image = getImageUrl(product.image, lowData, 220);
 
   return (
     <View className="bg-white rounded-[20px] border border-slate-200 overflow-hidden grow">
@@ -75,7 +77,7 @@ const ProductCard: React.FC<ProductCardProps> = memo(({
             className={`rounded-xl min-h-[44px] flex-row items-center justify-center gap-1 ${status ? 'bg-slate-100' : 'bg-emerald-700'}`}>
             {!!onAddClick && !status && <Plus size={16} color="white" />}
             <Text className={`text-[13px] font-extrabold ${status ? 'text-slate-600' : 'text-white'}`}>
-              {status || (onAddClick ? 'Add to cart' : 'View item')}
+              {t(status || (onAddClick ? 'Add to cart' : 'View item'))}
             </Text>
           </Pressable>
         )}

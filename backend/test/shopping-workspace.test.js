@@ -91,6 +91,30 @@ describe('Cart and search workspace', { concurrency: false }, () => {
             image: '/fixture.png',
         });
     });
+    it('keeps shopping suggestions private, current and within range', async () => {
+        const route = '/api/orders/suggestions';
+        const pin = { lat: 0, lng: 0, recent: [product.id, product.id] };
+        const order = {
+            shopId: shop.id, customerId: buyer.id, deliveryOtp: '123456',
+            items: [{ productId: product.id, quantity: 1, price: 4, name: 'Old' }],
+            totalAmount: 4, deliveryLocation: { lat: 0, lng: 0, address: 'Home' },
+        };
+        await Order.create({ ...order, status: 'cancelled' });
+        await Order.create({ ...order, customerId: vendor.id, status: 'delivered' });
+        assert.equal((await request(route, pin)).status, 401);
+        assert.deepEqual((await request(route, pin, true)).body.frequent, []);
+        await Order.create({ ...order, status: 'delivered' });
+        const result = await request(route, pin, true);
+        assert.equal(result.body.frequent[0].price, 12.35);
+        assert.equal(result.body.recent.length, 1);
+        assert.match(result.headers.get('cache-control'), /no-store/);
+        assert.deepEqual((await request('/api/products/recent', pin)).body.frequent, []);
+        const empty = { frequent: [], recent: [] };
+        assert.deepEqual((await request(route, { ...pin, lng: 1 }, true)).body, empty);
+        await Product.updateOne({ _id: product.id }, { inStock: false });
+        assert.deepEqual((await request(route, pin, true)).body, empty);
+        assert.equal((await request(route, { recent: ['bad'] }, true)).status, 400);
+    });
     it('pages the entire shop across the stock boundary and keeps full category counts', async () => {
         const url = '/api/products/' + shop.id + '?paginated=true';
         const category = await Category.create({ name: 'Dairy', shopId: shop.id });

@@ -1,3 +1,4 @@
+import { usePreferences } from '../hooks/usePreferences';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, MapPin, Star, Store } from 'lucide-react';
@@ -6,17 +7,19 @@ import { categoryLabel } from '../utils/shopping';
 import './storefront.css';
 
 export function ShopPhoto({ shop }) {
+    const { lowData } = usePreferences();
     const [failed, setFailed] = useState(null);
     return <div className="mc-shop-photo">
         {shop.image && failed !== shop.image ?
-            <img src={optimizeImage(shop.image, 640)} alt="" loading="lazy" onError={() => setFailed(shop.image)} /> :
+            <img src={optimizeImage(shop.image, lowData ? 300 : 640, lowData)} alt="" loading="lazy" onError={() => setFailed(shop.image)} /> :
             <Store size={44} strokeWidth={1.4} />}
     </div>;
 }
 
 export function ShopStatus({ shop }) {
+    const { t } = usePreferences();
     return <div className="mc-meta">
-        <span className={shop.isOpen ? 'mc-open' : ''}>{shop.isOpen ? 'Open now' : 'Closed'}</span>
+        <span className={shop.isOpen ? 'mc-open' : ''}>{t(shop.isOpen ? 'Open now' : 'Closed')}</span>
         {Number(shop.rating) > 0 && <span><Star size={13} fill="#fbbf24" color="#b45309" />{shop.rating}</span>}
     </div>;
 }

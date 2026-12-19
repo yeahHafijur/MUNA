@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import { Link } from 'react-router-dom';
 import { Trash2, Plus, ShoppingBag } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
@@ -15,11 +16,12 @@ export default function CartItems({
     const verifiedMap = new Map(
         (verified || []).map((item) => [item.productId, item]),
     );
+    const { t } = usePreferences();
     return (
         <section className="checkout-section">
             <div className="checkout-section-heading">
                 <h2>
-                    <span><ShoppingBag size={17} /></span>Your items <small>({cartItems.reduce((sum, item) => sum + item.quantity, 0)})</small>
+                    <span><ShoppingBag size={17} /></span>{t('Your items')} <small>({cartItems.reduce((sum, item) => sum + item.quantity, 0)})</small>
                 </h2>
                 <button
                     type="button"
@@ -29,7 +31,7 @@ export default function CartItems({
                     disabled={busy}
                     onClick={onClearConfirm}
                 >
-                    Clear cart
+                    {t('Clear cart')}
                 </button>
             </div>
             {cartItems.map((item) => {
@@ -102,7 +104,7 @@ export default function CartItems({
                 }}
             >
                 <Plus size={16} />
-                Add more items
+                {t('Add more items')}
             </Link>
         </section>
     );

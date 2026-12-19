@@ -1,3 +1,5 @@
+import { getImageUrl } from '@/utils/format';
+import { usePreferences } from '../../hooks/usePreferences';
 import React, { memo, useState } from 'react';
 import { ScrollView, Text, View, Pressable, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { Image } from 'expo-image';
@@ -12,6 +14,7 @@ const BANNER_WIDTH = width - 32; // 16px padding on each side
 const BANNER_HEIGHT = BANNER_WIDTH * 0.48; // Beautiful wide aspect ratio
 
 const PromoBanners: React.FC<PromoBannersProps> = ({ banners }) => {
+    const { lowData } = usePreferences();
   const [activeIndex, setActiveIndex] = useState(0);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -46,7 +49,7 @@ const PromoBanners: React.FC<PromoBannersProps> = ({ banners }) => {
               }}
               style={{ width: BANNER_WIDTH, height: BANNER_HEIGHT }}
               className="rounded-[20px] overflow-hidden shadow-sm relative bg-slate-100">
-              <Image source={{ uri: b.image }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+              <Image source={{ uri: getImageUrl(b.image, lowData, 480) || undefined }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
             </Pressable>
           ))
         ) : (

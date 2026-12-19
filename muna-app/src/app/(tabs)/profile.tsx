@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert, StatusBar, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -34,6 +35,7 @@ const MenuRow: React.FC<MenuRowProps> = ({ icon, title, subtitle, onPress, isDan
 );
 
 export default function ProfileScreen() {
+    const { t } = usePreferences();
     const { user, logout } = useAuth();
     const router = useRouter();
 
@@ -84,7 +86,7 @@ export default function ProfileScreen() {
                 {/* Professional Header Area */}
                 <View className="bg-white pt-16 pb-8 px-5 border-b border-slate-200">
                     <View className="flex-row items-center justify-between mb-6">
-                        <Text className="text-[22px] font-bold text-slate-900 tracking-tight">Profile</Text>
+                        <Text className="text-[22px] font-bold text-slate-900 tracking-tight">{t('Profile')}</Text>
                         <TouchableOpacity onPress={() => router.push('/settings')} className="w-9 h-9 bg-slate-50 rounded-full items-center justify-center border border-slate-100">
                             <Edit2 size={16} color="#64748b" />
                         </TouchableOpacity>
@@ -116,7 +118,7 @@ export default function ProfileScreen() {
                                 <Package size={20} color="#475569" />
                             </View>
                             <View>
-                                <Text className="text-[14px] font-bold text-slate-900">Orders</Text>
+                                <Text className="text-[14px] font-bold text-slate-900">{t('My Orders')}</Text>
                                 <Text className="text-[11px] font-medium text-slate-500 mt-0.5">Track & Reorder</Text>
                             </View>
                         </TouchableOpacity>
@@ -129,7 +131,7 @@ export default function ProfileScreen() {
                                 <Heart size={20} color="#475569" />
                             </View>
                             <View>
-                                <Text className="text-[14px] font-bold text-slate-900">Wishlist</Text>
+                                <Text className="text-[14px] font-bold text-slate-900">{t('Wishlist')}</Text>
                                 <Text className="text-[11px] font-medium text-slate-500 mt-0.5">Saved Items</Text>
                             </View>
                         </TouchableOpacity>

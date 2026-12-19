@@ -1,3 +1,6 @@
+import Options from './Options';
+import { usePreferences } from '../../hooks/usePreferences';
+import { ChevronDown } from 'lucide-react';
 import { memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -31,67 +34,31 @@ const HomeHeader = ({ userLocation, onPressLocation }) => {
             return response.json();
         },
     });
-    const tagline = headerMessage?.configured
-        ? [headerMessage.line1, headerMessage.line2].filter(Boolean).join(' ') || 'Delivery in minutes'
-        : 'Delivery in minutes';
-    const displayLocation = userLocation?.label || (userLocation ? '📍 Current Location' : 'Select your location');
-
+    const { t } = usePreferences();
     return (
-        <div className="shrink-0 bg-amber-400 pt-4 px-4 pb-4 z-50 shadow-md relative overflow-hidden rounded-b-[20px]">
-            {/* Decorative Delivery Element */}
-            <div className="absolute right-[-10px] top-2 text-[90px] opacity-[0.15] rotate-12 pointer-events-none drop-shadow-sm">
-                🛵
-            </div>
-
-            <div className="relative z-10 max-w-7xl mx-auto">
-                {/* Top Row: Logo + Bell */}
-                <div className="flex items-center justify-between pb-3 mb-3 border-b border-amber-900/15">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-10 bg-white rounded-[12px] shadow-sm flex items-center justify-center p-1 shrink-0 overflow-hidden">
-                            <img src="/muna-logo-new.png" alt="MUNA" className="w-full h-full object-contain" />
-                        </div>
-                        <div className="min-w-0">
-                            <span className="block text-[15px] font-black text-amber-950 tracking-tight leading-none">MUNA</span>
-                            <span title={tagline} className="block text-[9px] font-bold text-amber-800/70 uppercase tracking-widest mt-1 truncate">{tagline}</span>
-                        </div>
-                    </div>
-
-                    <button
-                        onClick={() => navigate('/notifications')}
-                        className="w-10 h-10 shrink-0 bg-white/30 rounded-full flex items-center justify-center text-amber-950 relative active:scale-90 transition-transform"
-                        aria-label="Notifications"
-                    >
-                        <IconBell />
-                        {unreadCount > 0 && (
-                            <span className="absolute -top-1 -right-1 bg-red-500 min-w-[18px] h-[18px] rounded-full flex items-center justify-center border-2 border-amber-400 px-0.5 text-white text-[8px] font-black">
-                                {unreadCount > 99 ? '99+' : unreadCount}
-                            </span>
-                        )}
-                    </button>
-                </div>
-
-                {/* Location Row (Clickable) */}
-                <button
-                    onClick={onPressLocation}
-                    className="w-full flex items-center gap-2 mb-4 text-left cursor-pointer active:opacity-70 transition-opacity"
-                    aria-label="Select location"
-                >
-                    <div className="w-8 h-8 bg-amber-900/10 rounded-full flex items-center justify-center text-amber-950 shrink-0">
-                        <IconMapPin />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <span className="block text-[10px] font-bold text-amber-900/70 uppercase tracking-widest mb-0.5">Deliver to</span>
+        <div className="bg-amber-400 px-4 py-3">
+            <div className="flex items-center gap-3 max-w-7xl mx-auto text-amber-950">
+                <button onClick={onPressLocation} className="flex-1 min-w-0 flex items-center text-left gap-2" aria-label={t('Select location')}>
+                    <IconMapPin />
+                    <div className="min-w-0">
+                        <span className="text-xs font-semibold">{t('Delivering to')}</span>
                         <div className="flex items-center gap-1">
-                            <span className="text-[15px] font-black text-amber-950 truncate">{displayLocation}</span>
-                            <svg className="w-4 h-4 text-amber-950 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-                            </svg>
+                            <strong className="truncate">{userLocation?.label || t('Select location')}</strong>
+                            <ChevronDown size={16}/>
                         </div>
                     </div>
                 </button>
+                <Options />
+                <button onClick={() => navigate('/notifications')} aria-label="Notifications"
+                    className="w-11 h-11 grid place-items-center bg-white/40 rounded-full relative">
+                    <IconBell />
+                    {unreadCount > 0 && <span className="absolute -top-1 right-0 bg-red-600 rounded-full text-xs text-white px-1">{unreadCount}</span>}
+                </button>
             </div>
+            {headerMessage?.configured && <p className="text-xs max-w-7xl mx-auto font-medium text-amber-950">
+                {[headerMessage.line1, headerMessage.line2].filter(Boolean).join(' ')}
+            </p>}
         </div>
     );
 };
-
 export default memo(HomeHeader);

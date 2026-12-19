@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import LocationPickerModal from '@/components/home/LocationPickerModal';
 import { useDestination } from '@/hooks/useDestination';
 import ShopCard from '@/components/ShopCard';
@@ -40,6 +41,7 @@ const MemoizedSearchProductItem = React.memo(({ prod, quantity, shopId, updateQu
 });
 
 export default function SearchScreen() {
+    const { t } = usePreferences();
     const router = useRouter();
     const params = useLocalSearchParams();
     const { cartItems, addToCart, overrideAndReplaceCart, updateQuantity, removeFromCart } = useCart();
@@ -92,7 +94,7 @@ export default function SearchScreen() {
                 <View className="pt-2">
                     {/* Trending Searches */}
                     <View className="mb-6">
-                        <Text className="text-[14px] font-black text-slate-900 mb-3 px-1">Trending Searches</Text>
+                        <Text className="text-[14px] font-black text-slate-900 mb-3 px-1">{t('Trending Searches')}</Text>
                         <View className="flex-row flex-wrap gap-2">
                             {['Milk & Bread', 'Fresh Vegetables', 'Maggi', 'Cold Drinks', 'Chicken', 'Eggs', 'Snacks'].map((item, idx) => (
                                 <TouchableOpacity 
@@ -108,7 +110,7 @@ export default function SearchScreen() {
 
                     {/* Popular Categories */}
                     <View>
-                        <Text className="text-[14px] font-black text-slate-900 mb-3 px-1">Explore Categories</Text>
+                        <Text className="text-[14px] font-black text-slate-900 mb-3 px-1">{t('Explore Categories')}</Text>
                         <View className="flex-row flex-wrap justify-between gap-y-3">
                             {[
                                 { icon: '🥦', name: 'Vegetables' },
@@ -146,7 +148,7 @@ export default function SearchScreen() {
                     {/* SHOPS SECTION */}
                     {searchResults?.shops?.length > 0 && (
                         <View>
-                            <Text className="text-[15px] font-black text-slate-900 mb-3">Stores</Text>
+                            <Text className="text-[15px] font-black text-slate-900 mb-3">{t('Stores')}</Text>
                             <View className="gap-3">
                                 {searchResults.shops.map((shop: any) => <ShopCard shop={shop} key={shop._id} />)}
                             </View>
@@ -155,7 +157,7 @@ export default function SearchScreen() {
 
                     {/* PRODUCTS SECTION TITLE */}
                     {searchResults?.products?.length > 0 && (
-                        <Text className="text-[15px] font-black text-slate-900">Products</Text>
+                        <Text className="text-[15px] font-black text-slate-900">{t('Products')}</Text>
                     )}
                 </View>
             )}
@@ -167,7 +169,7 @@ export default function SearchScreen() {
             return (
                 <View className="items-center justify-center pt-16">
                     <Text className="text-5xl mb-3">🔍</Text>
-                    <Text className="text-[15px] font-black text-slate-600">No results found</Text>
+                    <Text className="text-[15px] font-black text-slate-600">{t('No results found')}</Text>
                     <Text className="text-[13px] font-medium text-slate-400 text-center mt-1">
                         Try checking for typos or using more general terms
                     </Text>
@@ -189,7 +191,7 @@ export default function SearchScreen() {
                     <TextInput
                         ref={inputRef}
                         className="flex-1 text-[15px] font-medium text-slate-900 h-full"
-                        placeholder="Search for groceries, veggies..."
+                        placeholder={t('Search products, shops…')}
                         placeholderTextColor="#94a3b8"
                         value={query}
                         onChangeText={setQuery}

@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import React, { memo } from 'react';
 import { ScrollView, Text, View, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -6,9 +7,12 @@ import { useCart } from '@/context/CartContext';
 
 interface BestsellersProps {
   featuredProducts: any[];
+  title?: string;
+  onClear?: () => void;
 }
 
-  const Bestsellers: React.FC<BestsellersProps> = ({ featuredProducts }) => {
+  const Bestsellers: React.FC<BestsellersProps> = ({ featuredProducts, title, onClear }) => {
+    const { t, lowData } = usePreferences();
     const router = useRouter();
     const { cartItems, addToCart, overrideAndReplaceCart, updateQuantity, removeFromCart } = useCart();
   
@@ -31,13 +35,14 @@ interface BestsellersProps {
     return (
       <View className="bg-white px-4 py-6 border-b border-slate-100 mb-2 shadow-sm md:rounded-2xl md:mx-4">
         <View className="flex-row items-center justify-between mb-4">
-          <Text className="text-[15px] font-black text-slate-900">Bestsellers</Text>
+          <Text className="text-[15px] font-black text-slate-900">{title || t('Popular Near You')}</Text>
+              {onClear && <Text onPress={onClear} className="text-emerald-700 text-xs font-semibold">{t('Clear history')}</Text>}
         </View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerClassName="gap-3 pb-2">
-          {featuredProducts.slice(0, 8).map((prod) => {
+          {featuredProducts.slice(0, lowData ? 4 : 8).map((prod) => {
             const cartItem = cartItems.find((item: any) => item.productId === prod._id);
             const quantity = cartItem ? cartItem.quantity : 0;
             const shopId = prod.shopId?._id || prod.shopId || prod.shop;

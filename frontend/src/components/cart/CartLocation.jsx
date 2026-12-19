@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import { Check, MapPin, X, RefreshCw } from 'lucide-react';
 import { money } from '../../utils/shopping';
 
@@ -19,26 +20,27 @@ export default function CartLocation({
     savingLocation,
     onSave,
 }) {
+    const { t } = usePreferences();
     return (
         <section className="checkout-section">
             <h2>
-                <span><MapPin size={17} /></span>Delivery address
+                <span><MapPin size={17} /></span>{t('Delivery address')}
             </h2>
             <div className="cart-destination">
                 <div>
-                    <strong>{point?.label || (point ? 'Selected location' : 'Where should we deliver?')}</strong>
+                    <strong>{point?.label || (point ? 'Selected location' : t('Where should we deliver?'))}</strong>
                     {point && quote?.deliveryFee != null && !quote.deliveryError && (
-                        <p className="shopping-open"><Check size={14} /> {quote.distance} km &middot; {money(quote.deliveryFee)} delivery</p>
+                        <p className="shopping-open"><Check size={14} /> {quote.distance} km &middot; {money(quote.deliveryFee)} {t('Delivery')}</p>
                     )}
-                    {!point && <p>Search a village, town or PIN</p>}
+                    {!point && <p>{t('Search a village, town or PIN')}</p>}
                 </div>
                 <button type="button" className="shopping-button" disabled={busy || locating} onClick={onMap}>
-                    {point ? 'Change' : 'Choose'}
+                    {point ? t('Change') : t('Choose')}
                 </button>
             </div>
             {!!user?.savedLocations?.length && (
                 <details className="cart-alternatives">
-                    <summary>Saved addresses</summary>
+                    <summary>{t('Saved addresses')}</summary>
                     <div className="checkout-addresses">
                         {user.savedLocations.map((location) => (
                             <button
@@ -70,7 +72,7 @@ export default function CartLocation({
                     ? 'Getting location...'
                     : point?.label === "Current GPS location"
                       ? 'Refresh GPS location'
-                      : 'Use current GPS location'}
+                      : t('Use current GPS location')}
             </button>
             {point && children}
             {locationError && (
@@ -85,7 +87,7 @@ export default function CartLocation({
             )}
             {user && point && !point.savedId && !showSavePrompt && (
                 <button type="button" className="cart-save-link" disabled={busy} onClick={() => setShowSavePrompt(true)}>
-                    Save this address
+                {t('Save this address')}
                 </button>
             )}
             {user && point && !point.savedId && showSavePrompt && (

@@ -1,3 +1,4 @@
+import { usePreferences } from '../hooks/usePreferences';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -18,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import Modal from '../components/ui/Modal';
 
 export default function Profile() {
+    const { t } = usePreferences();
     const { user, logout } = useAuth();
     const navigate = useNavigate();
     const [confirming, setConfirming] = useState(false);
@@ -52,21 +54,21 @@ export default function Profile() {
     const rows = [
         [
             Package,
-            'My orders',
+            t('My Orders'),
             '/profile/orders',
             'Track orders and view history',
         ],
-        [Heart, 'Wishlist', '/profile/wishlist', 'Saved items'],
+        [Heart, t('Wishlist'), '/profile/wishlist', 'Saved items'],
         [
             MapPin,
-            'Saved addresses',
+            t('Saved addresses'),
             '/profile/addresses',
             `${user.savedLocations?.length || 0} saved`,
         ],
-        [Bell, 'Notifications', '/notifications', 'Order updates and messages'],
+        [Bell, t('Notifications'), '/notifications', 'Order updates and messages'],
         [
             Settings,
-            'Account settings',
+            t('Account settings'),
             '/profile/settings',
             'Notifications and account security',
         ],
@@ -168,7 +170,7 @@ export default function Profile() {
                             disabled={signingOut}
                             onClick={() => setConfirming(false)}
                         >
-                            Cancel
+                            {t('Cancel')}
                         </button>
                         <button
                             className="account-button danger"

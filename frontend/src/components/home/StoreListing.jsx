@@ -1,19 +1,21 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import ShopCard from '../ShopCard';
 
 const StoreListing = ({ sortedShops, loading, error, onRetry, activeCategory, setActiveCategory, limit, showViewAll }) => {
+    const { t } = usePreferences();
     const displayShops = limit ? sortedShops.slice(0, limit) : sortedShops;
 
     return (
-        <div id="store-listing" className="px-4 pt-2 pb-6 md:mx-4">
+        <div id="store-listing" className="scroll-mt-24 px-4 pt-2 pb-6 md:mx-4">
             {/* ── Section Header ── */}
             <div className="flex items-center justify-between mb-5 px-1">
                 <div className="flex flex-col">
                     <div className="flex items-center gap-2.5">
                         <div className="w-1.5 h-6 bg-amber-400 rounded-full"></div>
                         <h3 className="text-[18px] font-black text-slate-900 tracking-tight leading-none">
-                            {activeCategory !== 'All' ? `${activeCategory} Stores` : 'Nearby Shops'}
+                            {activeCategory !== 'All' ? `${activeCategory} Stores` : t('Nearby Shops')}
                         </h3>
                     </div>
                     <p className="text-[11px] font-bold text-slate-400 mt-1.5 pl-4">

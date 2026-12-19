@@ -1,3 +1,4 @@
+import { usePreferences } from '../hooks/usePreferences';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -7,10 +8,11 @@ import { getImageUrl } from '@/utils/format';
 import { Shop } from '@/types';
 
 export function ShopStatus({ shop }: { shop: Shop }) {
+  const { t } = usePreferences();
   return (
     <View className="flex-row items-center gap-3">
       <Text className={`text-[11px] font-extrabold ${shop.isOpen ? 'text-emerald-700' : 'text-slate-500'}`}>
-        {shop.isOpen ? '●  Open now' : '●  Closed'}
+        ●  {t(shop.isOpen ? 'Open now' : 'Closed')}
       </Text>
       {Number(shop.rating) > 0 && (
         <View className="flex-row gap-1 items-center">
@@ -24,8 +26,9 @@ export function ShopStatus({ shop }: { shop: Shop }) {
 
 export default function ShopCard({ shop, compact }: { shop: Shop; compact?: boolean }) {
   const router = useRouter();
-  const [failed, setFailed] = useState<string>();
-  const image = getImageUrl(shop.image);
+  const { lowData } = usePreferences();
+    const [failed, setFailed] = useState<string>();
+  const image = getImageUrl(shop.image, lowData, 300);
   const km = shop.distance;
   const distance = typeof km === 'number' && Number.isFinite(km) && km >= 0
     ? (km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km') : '';

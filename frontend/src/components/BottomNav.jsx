@@ -1,3 +1,4 @@
+import { usePreferences } from '../hooks/usePreferences';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -76,6 +77,7 @@ const NavItem = ({ icon: Icon, label, isActive, onClick, to, badgeCount }) => {
 };
 
 const BottomNav = () => {
+    const { t } = usePreferences();
     const { user } = useAuth();
     const { cartItems } = useCart();
     const navigate = useNavigate();
@@ -103,10 +105,10 @@ const BottomNav = () => {
 
     return (
         <nav className="fixed bottom-0 left-0 right-0 h-[64px] bg-white border-t border-slate-200/60 shadow-[0_-4px_24px_rgba(0,0,0,0.04)] z-[9000] flex items-stretch pb-[env(safe-area-inset-bottom,0px)]">
-            <NavItem icon={IcoHome} label="Home" isActive={isHome} onClick={() => navigate('/')} />
-            <NavItem icon={IcoSearch} label="Search" isActive={isSearch} onClick={() => navigate('/search')} />
-            <NavItem icon={IcoCart} label="Cart" isActive={isCart} to="/cart" badgeCount={totalCartItems} />
-            <NavItem icon={IcoUser} label={user ? 'Profile' : 'Login'} isActive={isProfile} to={profileLink} />
+            <NavItem icon={IcoHome} label={t('Home')} isActive={isHome} onClick={() => navigate('/')} />
+            <NavItem icon={IcoSearch} label={t('Search')} isActive={isSearch} onClick={() => navigate('/search')} />
+            <NavItem icon={IcoCart} label={t('Cart')} isActive={isCart} to="/cart" badgeCount={totalCartItems} />
+            <NavItem icon={IcoUser} label={t(user ? 'Profile' : 'Login')} isActive={isProfile} to={profileLink} />
         </nav>
     );
 };

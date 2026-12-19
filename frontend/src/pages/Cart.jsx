@@ -1,3 +1,4 @@
+import { usePreferences } from '../hooks/usePreferences';
 import { useDestination } from '../hooks/useDestination';
 import LocationPickerModal from '../components/home/LocationPickerModal';
 import { useEffect, useRef, useState } from 'react';
@@ -22,6 +23,7 @@ import '../components/shopping/shopping.css';
 import './Cart.css';
 
 function CartFrame({ children, shopId, shopName, delivery, onBack, locked }) {
+    const { t } = usePreferences();
     return (
         <div className="checkout">
             <header className="checkout-header">
@@ -36,16 +38,17 @@ function CartFrame({ children, shopId, shopName, delivery, onBack, locked }) {
                     </Link>
                 )}
                 <div>
-                    <h1>{delivery ? 'Delivery & payment' : 'Your cart'}</h1>
+                    <h1>{delivery ? t('Delivery & payment') : t('Your cart')}</h1>
                     <p>{shopName || 'MUNA'}</p>
                 </div>
-                {shopId && <span className="cart-step">Step {delivery ? 2 : 1} of 2</span>}
+                {shopId && <span className="cart-step">{t(delivery ? 'Step 2 of 2' : 'Step 1 of 2')}</span>}
             </header>
             {children}
         </div>
     );
 }
 export default function Cart() {
+    const { t } = usePreferences();
     const { cartItems, cartShopId } = useCart(),
         { user } = useAuth();
     if (!cartItems.length)
@@ -53,14 +56,14 @@ export default function Cart() {
             <CartFrame>
                 <div className="checkout-empty">
                     <ShoppingBag size={44} color="#bf8b12" />
-                    <h2>Your cart is empty</h2>
+                    <h2>{t('Your cart is empty')}</h2>
                     <p>Find something from your local stores.</p>
                     <Link className="shopping-button primary" to="/search">
-                        Find products
+                    {t('Find products')}
                         <ArrowRight size={16} />
                     </Link>
                     <Link className="shopping-button" to="/">
-                        Browse stores
+                    {t('Browse stores')}
                     </Link>
                 </div>
             </CartFrame>
@@ -68,6 +71,7 @@ export default function Cart() {
     return <Checkout key={(user?._id || 'guest') + cartShopId} />;
 }
 function Checkout() {
+    const { t } = usePreferences();
     const { cartItems, cartShopId, cartRevision, clearCart } = useCart();
     const {
             user,
@@ -369,7 +373,7 @@ function Checkout() {
                                     onSave={saveLocation}
                                 >
                                         <label className="checkout-field">
-                                            House / landmark (optional)
+                                        {t('House / landmark (optional)')}
                                             <input
                                                 autoComplete="street-address"
                                                 maxLength={1000}
@@ -384,20 +388,20 @@ function Checkout() {
                                 </CartLocation>
                                 <section className="checkout-section">
                                     <h2>
-                                        <span><Users size={17} /></span>Who will receive the order?
+                                        <span><Users size={17} /></span>{t('Who will receive the order?')}
                                     </h2>
                                     <fieldset className="cart-recipient" disabled={locked}>
-                                        <legend className="sr-only">Who will receive the order?</legend>
+                                        <legend className="sr-only">{t('Who will receive the order?')}</legend>
                                         <div className="cart-options">
-                                            <label><input type="radio" name="recipient" checked={!other} onChange={() => setOther(false)} /> Myself</label>
-                                            <label><input type="radio" name="recipient" checked={other} onChange={() => setOther(true)} /> Someone else</label>
+                                            <label><input type="radio" name="recipient" checked={!other} onChange={() => setOther(false)} />{' '}{t('Myself')}</label>
+                                            <label><input type="radio" name="recipient" checked={other} onChange={() => setOther(true)} />{' '}{t('Someone else')}</label>
                                         </div>
                                         {other && <>
-                                            <label className="checkout-field">Recipient name
+                                            <label className="checkout-field">{t('Recipient name')}
                                                 <input required maxLength={80} autoComplete="off" value={recipient.name}
                                                     onChange={e => setRecipient({ ...recipient, name: e.target.value })} />
                                             </label>
-                                            <label className="checkout-field">Recipient mobile number
+                                            <label className="checkout-field">{t('Recipient mobile number')}
                                                 <input required type="tel" autoComplete="off" placeholder="10-digit mobile number" maxLength={10}
                                                     value={recipient.phone} onChange={e => setRecipient({ ...recipient, phone: e.target.value.replace(/\D/g, '') })} />
                                             </label>
@@ -406,7 +410,7 @@ function Checkout() {
                                     </fieldset>
                                     {user && !user.phone && (
                                         <label className="checkout-field">
-                                            Your phone number
+                                            {t('Your phone number')}
                                             <input
                                                 type="tel"
                                                 inputMode="numeric"
@@ -428,11 +432,11 @@ function Checkout() {
                                     )}
                                     <details className="cart-note">
                                         <summary><MessageSquare size={16} />
-                                            {instructions.trim() ? 'Edit delivery note' : 'Add delivery note'}
+                                            {instructions.trim() ? t('Edit delivery note') : t('Add delivery note')}
                                             <ChevronDown size={16} />
                                         </summary>
                                         <label className="checkout-field">
-                                            Delivery instructions (optional)
+                                            {t('Delivery instructions (optional)')}
                                             <textarea
                                                 maxLength={2000}
                                                 rows={2}
@@ -457,7 +461,7 @@ function Checkout() {
                                                 marginLeft: 8,
                                             }}
                                         >
-                                            My Orders
+                                            {t('My Orders')}
                                         </Link>
                                     </p>
                                 )}
@@ -492,14 +496,14 @@ function Checkout() {
                         {refreshing
                             ? 'Updating total...'
                             : !delivery || !point
-                              ? 'Subtotal before delivery'
+                              ? t('Items subtotal')
                               : quote?.deliveryError
                                 ? 'Check delivery address'
                                 : !recipientReady
                                   ? 'Complete recipient details'
                                   : user && !phoneReady
                                     ? 'Enter your phone number'
-                                    : quote?.total == null ? 'Subtotal before delivery' : 'Cash on delivery'}
+                                    : quote?.total == null ? t('Items subtotal') : t('Cash on delivery')}
                     </p>
                 </div>
                 {!delivery ? (
@@ -507,7 +511,7 @@ function Checkout() {
                         disabled={!quote || refreshing || preview.isError || quote.minimumRemaining > 0 ||
                             quote.shop?.isOpen === false || quote.items?.some(item => item.available === false)}
                         onClick={() => navigate('/cart', { state: { delivery: true, fromItems: true } })}>
-                        Continue to delivery <ArrowRight size={16} />
+                        {t('Continue to delivery')} <ArrowRight size={16} />
                     </button>
                 ) : !user ? (
                     <Link
@@ -515,7 +519,7 @@ function Checkout() {
                         to="/login"
                         state={{ from: '/cart', delivery: true }}
                     >
-                        Sign in to order
+                        {t('Sign in to order')}
                         <ArrowRight size={16} />
                     </Link>
                 ) : (!point || quote?.deliveryError) && !uncertain ? (
@@ -526,7 +530,7 @@ function Checkout() {
                     >
                         {locating
                             ? 'Getting location...'
-                            : point ? 'Change address' : 'Choose address'}
+                            : point ? t('Change address') : t('Choose address')}
                     </button>
                 ) : (
                     <button
@@ -546,7 +550,7 @@ function Checkout() {
                         ) : uncertain ? (
                             'Retry order'
                         ) : (
-                            'Place order'
+                            t('Place order')
                         )}
                         {!loading && <ArrowRight size={16} />}
                     </button>
@@ -573,7 +577,7 @@ function Checkout() {
                                 setShowClear(false);
                             }}
                         >
-                            Clear cart
+                            {t('Clear cart')}
                         </button>
                     </div>
                 </div>

@@ -1,3 +1,4 @@
+import { usePreferences } from '../hooks/usePreferences';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Minus, Package, Plus, Store } from 'lucide-react';
@@ -15,7 +16,8 @@ export default function ProductCard({
     const mrp = Number(product.mrp);
     const discount = mrp > price ? Math.floor(100 * (mrp - price) / mrp) : 0;
     const closed = product.shopIsOpen === false || product.shopId?.isOpen === false;
-    const status = closed ? 'Shop closed' : product.inStock === false ? 'Out of stock' : '';
+    const { t, lowData } = usePreferences();
+  const status = closed ? 'Shop closed' : product.inStock === false ? 'Out of stock' : '';
     const seller = product.shopName || product.shopId?.name;
     const unit = product.quantity || categoryLabel(product.category);
     const title = productUrl ? <Link to={productUrl}>{name}</Link> :
@@ -25,7 +27,7 @@ export default function ProductCard({
         <article className="mc-product">
             <div className="mc-photo">
                 {image && failed !== image ?
-                    <img src={optimizeImage(image, 480)} loading="lazy" alt="" onError={() => setFailed(image)} /> :
+                    <img src={optimizeImage(image, lowData ? 220 : 480, lowData)} loading="lazy" alt="" onError={() => setFailed(image)} /> :
                     <Package size={38} strokeWidth={1.4} />}
                 {status ? <span className="mc-status">{status}</span> :
                     discount > 0 && <span className="mc-sale">{discount}% OFF</span>}
@@ -46,7 +48,7 @@ export default function ProductCard({
                 ) : (
                     <button type="button" className="mc-buy" disabled={!!status} onClick={onAddClick || onClick}
                         aria-label={(onAddClick ? 'Add ' : 'View ') + name}>
-                        {onAddClick && !status && <Plus size={17} />} {status || (onAddClick ? 'Add to cart' : 'View item')}
+                        {onAddClick && !status && <Plus size={17} />} {t(status || (onAddClick ? 'Add to cart' : 'View item'))}
                     </button>
                 )}
             </div>

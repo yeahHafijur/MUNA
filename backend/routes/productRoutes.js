@@ -14,6 +14,7 @@ const upload = require('../middleware/uploadMiddleware');
 const { validateUploadedImages } = upload;
 
 // Get single product detail
+router.post("/recent", require("../controllers/recommendations"));
 router.get("/detail/:id", getProductDetail);
 
 // Get bestsellers based on location

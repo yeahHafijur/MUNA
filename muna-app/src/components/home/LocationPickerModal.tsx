@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import React, { useRef, useState } from 'react';
 import { type GestureResponderEvent, useWindowDimensions, Modal, View, Text, TextInput, ScrollView, Pressable, Linking, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
@@ -12,6 +13,7 @@ function PinMap({ picker: p, onDrag }: { picker: ReturnType<typeof usePicker>; o
     const [width, resize] = useState(0);
     const window = useWindowDimensions();
     const height = Math.round(Math.max(220, Math.min(window.height * 0.47, window.height - 390)));
+    const { t } = usePreferences();
     const [failed, setFailed] = useState(false);
     const [draft, setDraft] = useState<{ lat: number; lng: number; zoom: number } | null>(null);
     const pan = useRef<ReturnType<typeof startPan> | null>(null);
@@ -58,7 +60,7 @@ function PinMap({ picker: p, onDrag }: { picker: ReturnType<typeof usePicker>; o
             </View>
             <Pressable className="absolute left-3 top-3 bg-white rounded-xl flex-row gap-2 items-center p-3 shadow-sm"
                 onPress={() => p.setPin(null)}>
-                <Search size={17} color="#334155"/><Text className="font-semibold">Search another area</Text>
+                <Search size={17} color="#334155"/><Text className="font-semibold">{t('Search another area')}</Text>
             </Pressable>
             <View className="absolute right-3 top-3 bg-white rounded-xl shadow-sm">
                 {[1, -1].map(step => <Pressable key={step} accessibilityLabel={step > 0 ? 'Zoom in' : 'Zoom out'}
@@ -82,6 +84,7 @@ function PinMap({ picker: p, onDrag }: { picker: ReturnType<typeof usePicker>; o
 }
 
 function Picker({ onClose, saveByDefault, shopId }: Omit<Props, 'visible'>) {
+    const { t } = usePreferences();
     const p = usePicker(onClose, saveByDefault, shopId);
     const [dragging, setDragging] = useState(false);
     const field = 'min-h-12 rounded-xl border border-slate-200 px-3 py-3 bg-white text-base text-slate-900';
@@ -91,25 +94,25 @@ function Picker({ onClose, saveByDefault, shopId }: Omit<Props, 'visible'>) {
                 <ScrollView scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: p.pin ? 0 : 20 }}>
                     <View pointerEvents={p.busy ? 'none' : 'auto'} className={p.pin ? "gap-1" : "gap-4"}>
                         <View className={p.pin ? "px-4 py-2 flex-row justify-between items-center" : "flex-row justify-between items-center"}>
-                            <Text className="text-xl text-slate-900 font-bold">{p.pin ? 'Select delivery location' : 'Deliver to'}</Text>
+                            <Text className="text-xl text-slate-900 font-bold">{p.pin ? t('Select delivery location') : t('Delivering to')}</Text>
                             <Pressable accessibilityLabel="Close" onPress={onClose} className="p-2"><X size={22} color="#334155" /></Pressable>
                         </View>
                         {p.pin ? <>
                             <PinMap picker={p} onDrag={setDragging} />
                             <View className="px-4 pt-2 gap-2">
-                            <Text className="font-semibold text-slate-800">Delivery address</Text>
-                            <TextInput className={field} placeholder="House, road and landmark" value={p.address} maxLength={400} onChangeText={p.setAddress}/>
+                            <Text className="font-semibold text-slate-800">{t('Delivery address')}</Text>
+                            <TextInput className={field} placeholder={t('House, road and landmark')} value={p.address} maxLength={400} onChangeText={p.setAddress}/>
                             {p.user && <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: p.save }} onPress={() => p.setSave(!p.save)}>
-                                <Text className="text-emerald-800 font-semibold py-2">{p.save ? '☑' : '☐'} Save this address</Text>
+                                <Text className="text-emerald-800 font-semibold py-2">{p.save ? '☑' : '☐'} {t('Save this address')}</Text>
                             </Pressable>}
                             {p.user && p.save && <TextInput className={field} placeholder="Home, Parents or Hostel" maxLength={60} value={p.name} onChangeText={p.setName}/>}
                             <Pressable className="bg-emerald-700 rounded-xl p-4" disabled={p.zoom < 15} onPress={p.confirm}>
-                                <Text className="text-center text-white font-bold">{p.zoom < 15 ? 'Zoom in to confirm' : 'Confirm location'}</Text>
+                                <Text className="text-center text-white font-bold">{p.zoom < 15 ? t('Zoom in to confirm') : t('Confirm location')}</Text>
                             </Pressable>
                             </View>
                         </> : <>
                             <View className="flex-row gap-2">
-                                <TextInput style={{ flex: 1 }} className={field} placeholder="Village, town, PIN or lat, lng" value={p.area} maxLength={100}
+                                <TextInput style={{ flex: 1 }} className={field} placeholder={t('Village, town, PIN or lat, lng')} value={p.area} maxLength={100}
                                     onChangeText={p.setArea} returnKeyType="search" onSubmitEditing={p.search}/>
                                 <Pressable className="bg-amber-400 p-3 rounded-xl" accessibilityLabel="Search areas" onPress={p.search}>
                                     <Search size={22} color="#1e293b" />
@@ -117,12 +120,12 @@ function Picker({ onClose, saveByDefault, shopId }: Omit<Props, 'visible'>) {
                             </View>
                             {p.results.map((item,i) => <Text key={i} className="text-slate-800 py-2" onPress={() => p.start(item)}>{item.label}</Text>)}
                             <Pressable className="flex-row gap-2 items-center py-2" onPress={p.gps}>
-                                <Navigation size={18} color="#047857"/><Text className="font-bold text-emerald-800">Use current location</Text>
+                                <Navigation size={18} color="#047857"/><Text className="font-bold text-emerald-800">{t('Use current location')}</Text>
                             </Pressable>
                             <Pressable className="flex-row gap-2 items-center py-2" onPress={p.map}>
-                                <Map size={18} color="#047857"/><Text className="font-bold text-emerald-800">Choose on map</Text>
+                                <Map size={18} color="#047857"/><Text className="font-bold text-emerald-800">{t('Choose on map')}</Text>
                             </Pressable>
-                            {!!p.saved.length && <Text className="text-xs uppercase text-slate-500 font-bold">Saved addresses</Text>}
+                            {!!p.saved.length && <Text className="text-xs uppercase text-slate-500 font-bold">{t('Saved addresses')}</Text>}
                             {p.saved.map(item => <Pressable key={item._id} className="flex-row items-center gap-3 py-2"
                                 onPress={() => p.select({ lat:item.lat, lng:item.lng, label:item.name, address:item.address, savedId:item._id })}>
                                 <MapPin size={18} color="#b45309"/>

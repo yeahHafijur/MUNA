@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import React, { memo } from 'react';
 import { Pressable, Text, View, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
@@ -19,14 +20,15 @@ const ShopByCategory: React.FC<ShopByCategoryProps> = ({
   setShowAllCategories,
   userLocation,
 }) => {
+    const { t, lowData } = usePreferences();
   const router = useRouter();
 
   return (
     <View className="bg-white px-4 py-6 border-y border-slate-100 mb-2 shadow-sm md:rounded-2xl md:mx-4">
       <View className="flex-row items-center justify-between mb-4">
-        <Text className="text-[15px] font-black text-slate-900">Shop by Category</Text>
+        <Text className="text-[15px] font-black text-slate-900">{t('Shop by Category')}</Text>
         <Pressable onPress={() => setShowAllCategories(true)}>
-          <Text className="text-[12px] font-bold text-amber-500">View All</Text>
+          <Text className="text-[12px] font-bold text-amber-500">{t('View All')}</Text>
         </Pressable>
       </View>
 
@@ -52,7 +54,7 @@ const ShopByCategory: React.FC<ShopByCategoryProps> = ({
               <View
                 className="w-16 h-16 rounded-[18px] flex items-center justify-center overflow-hidden shadow-sm relative"
                 style={{ backgroundColor: bg }}>
-                {catObj.image ? (
+                {catObj.image && !lowData ? (
                   <Image source={{ uri: catObj.image }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
                 ) : (
                   <Text className="text-[28px]">{emoji}</Text>
@@ -61,7 +63,7 @@ const ShopByCategory: React.FC<ShopByCategoryProps> = ({
               <Text
                 numberOfLines={2}
                 className="text-[11px] text-center leading-tight font-bold text-slate-600">
-                {catName === 'All' ? 'All' : catName}
+                {t(catName)}
               </Text>
             </TouchableOpacity>
           );

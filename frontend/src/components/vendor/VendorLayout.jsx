@@ -65,7 +65,7 @@ function AuthorizedWorkspace() {
   const shopQuery = useVendorShop();
   const shop = shopQuery.data;
   const statsQuery = useVendorStats(!!shop);
-  const sound = useVendorOrderSound(statsQuery.data?.orders?.pending);
+  const sound = useVendorOrderSound(statsQuery.isError ? 0 : statsQuery.data?.orders?.pending);
   const client = useQueryClient();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);

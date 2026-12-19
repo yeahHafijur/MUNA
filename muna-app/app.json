@@ -36,6 +36,10 @@
     },
     "plugins": [
       "expo-router",
+      ["expo-speech-recognition", {
+        "microphonePermission": "Allow MUNA to listen when you start a voice search.",
+        "speechRecognitionPermission": "Convert your speech to a product or shop search."
+      }],
       [
         "expo-splash-screen",
         {

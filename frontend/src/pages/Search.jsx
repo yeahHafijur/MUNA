@@ -1,3 +1,4 @@
+import { usePreferences } from '../hooks/usePreferences';
 import LocationPickerModal from '../components/home/LocationPickerModal';
 import { useDestination } from '../hooks/useDestination';
 import { useEffect, useRef, useState } from 'react';
@@ -56,6 +57,7 @@ function Pager({ value, onPage, label, busy }) {
     );
 }
 export default function Search() {
+    const { t } = usePreferences();
     const [params, setParams] = useSearchParams();
     const committed = (params.get('q') || '').slice(0, 100),
         page = searchPage(params.get('page')),
@@ -154,7 +156,7 @@ export default function Search() {
                         maxLength={100}
                         value={draft}
                         onChange={(event) => setDraft(event.target.value)}
-                        placeholder="Search products or stores"
+                        placeholder={t('Search products, shops…')}
                     />
                     {draft && (
                         <button
@@ -184,8 +186,8 @@ export default function Search() {
             }} />
             {!hasQuery ? (
                 <div className="shopping-search-initial">
-                    <h1>Search MUNA</h1>
-                    <h2>Quick searches</h2>
+                    <h1>{t('Search')}</h1>
+                    <h2>{t('Quick searches')}</h2>
                     <div className="shopping-suggestions">
                         {[
                             'Milk',
@@ -279,7 +281,7 @@ export default function Search() {
                             </p>
                             {view !== 'products' && (
                                 <section className="shopping-results">
-                                    <h2>Stores</h2>
+                                    <h2>{t('Stores')}</h2>
                                     {!data?.shops?.length ? (
                                         <p className="shopping-muted">
                                             No matching stores
@@ -303,7 +305,7 @@ export default function Search() {
                             )}
                             {view !== 'shops' && (
                                 <section className="shopping-results">
-                                    <h2>Products</h2>
+                                    <h2>{t('Products')}</h2>
                                     {!data?.products?.length ? (
                                         <p className="shopping-muted">
                                             No matching products
@@ -349,7 +351,7 @@ export default function Search() {
                                 !data?.products?.length && (
                                     <div className="shopping-state">
                                         <SearchIcon size={28} />
-                                        <h2>No results found</h2>
+                                        <h2>{t('No results found')}</h2>
                                         <p>“{committed}”</p>
                                         <button
                                             className="shopping-button"
@@ -370,7 +372,7 @@ export default function Search() {
                         {count} {count === 1 ? 'item' : 'items'} ·{' '}
                         {money(getTotal())}
                     </span>
-                    <strong>View cart</strong>
+                    <strong>{t('View cart')}</strong>
                     <ChevronRight size={17} />
                 </Link>
             )}

@@ -16,6 +16,7 @@ interface CartContextType {
   overrideAndReplaceCart: (product: any, shopId: string) => void;
   updateQuantity: (productId: string, newQuantity: number) => void;
   removeFromCart: (productId: string) => void;
+  replaceCart: (shopId: string, items: CartItem[]) => void;
   clearCart: () => void;
   getTotal: () => number;
   isCartLoading: boolean;
@@ -79,7 +80,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
   const addToCart = (product: any, shopId: string) => {
     // THE ZOMATO / BLINKIT RULE
     if (cartShopId && cartShopId !== shopId) {
-      return { success: false, error: 'DIFFERENT_SHOP_ERROR' }; 
+      return { success: false, error: 'DIFFERENT_SHOP_ERROR' };
     }
 
     if (!cartShopId) setCartShopId(shopId);
@@ -87,7 +88,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
     setCartItems(prev => {
       const existing = prev.find(item => item.productId === product._id);
       if (existing) {
-        return prev.map(item => item.productId === product._id 
+        return prev.map(item => item.productId === product._id
           ? { ...item, quantity: item.quantity + 1 } : item
         );
       }
@@ -120,6 +121,11 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
     });
   };
 
+  const replaceCart = (shopId: string, items: CartItem[]) => {
+        setCartShopId(shopId);
+        setCartItems(items);
+      };
+
   const clearCart = () => {
     setCartItems([]);
     setCartShopId(null);
@@ -128,7 +134,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
   const getTotal = () => cartItems.reduce((total, item) => total + (item.price * item.quantity), 0);
 
   return (
-    <CartContext.Provider value={{ cartItems, cartShopId, addToCart, overrideAndReplaceCart, updateQuantity, removeFromCart, clearCart, getTotal, isCartLoading }}>
+    <CartContext.Provider value={{ cartItems, cartShopId, replaceCart, addToCart, overrideAndReplaceCart, updateQuantity, removeFromCart, clearCart, getTotal, isCartLoading }}>
       {children}
     </CartContext.Provider>
   );

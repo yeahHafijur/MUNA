@@ -1,3 +1,5 @@
+import { usePreferences } from '@/hooks/usePreferences';
+import { useRecordView } from '@/hooks/useShoppingHistory';
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Share, ActivityIndicator, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
@@ -31,6 +33,7 @@ const { width } = Dimensions.get('window');
 const IMAGE_HEIGHT = 360;
 
 export default function ProductDetailScreen() {
+    const { t, lowData } = usePreferences();
     const { shopId, productId } = useLocalSearchParams();
     const router = useRouter();
     const { cartItems, addToCart, updateQuantity } = useCart();
@@ -154,6 +157,7 @@ export default function ProductDetailScreen() {
         },
     });
 
+    useRecordView(product?._id);
     const isLoading = shopLoading || productLoading;
 
     if (isLoading) {
@@ -174,8 +178,8 @@ export default function ProductDetailScreen() {
     const originalPrice = Math.floor(currentPrice * 1.15);
     const discountPercent = Math.round(((originalPrice - currentPrice) / originalPrice) * 100);
     const isOutOfStock = product.inStock === false || (shop && shop.isOpen === false);
-    const imageUrl = getImageUrl(product.image);
-    const shopImageUrl = shop?.image ? getImageUrl(shop.image) : null;
+    const imageUrl = getImageUrl(product.image, lowData, 400);
+    const shopImageUrl = shop?.image ? getImageUrl(shop.image, lowData, 120) : null;
 
     const similarProducts = Array.isArray(relatedItems)
         ? relatedItems.filter(p => p._id !== product._id).slice(0, 8)
@@ -317,7 +321,7 @@ export default function ProductDetailScreen() {
                                 >
                                     <Plus size={16} color={isOutOfStock ? '#94a3b8' : '#fff'} strokeWidth={3} />
                                     <Text className={`text-[15px] font-black ml-1 ${isOutOfStock ? 'text-slate-400' : 'text-white'}`}>
-                                        ADD
+                                        {t('Add')}
                                     </Text>
                                 </TouchableOpacity>
                             )}

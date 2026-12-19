@@ -1,3 +1,5 @@
+import { usePreferences } from '../hooks/usePreferences';
+import { useRecordView } from '../hooks/useShoppingHistory';
 import ProductCard from '../components/ProductCard';
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -20,6 +22,7 @@ const triggerHaptic = (duration = 30) => {
 };
 
 const ProductDetail = () => {
+    const { t, lowData } = usePreferences();
     const { shopId, productId } = useParams();
     const navigate = useNavigate();
     const { cartItems, addToCart, updateQuantity } = useCart();
@@ -102,6 +105,7 @@ const ProductDetail = () => {
         },
     });
 
+    useRecordView(product?._id);
     const isLoading = shopLoading || productLoading;
 
     if (isLoading) {
@@ -170,7 +174,7 @@ const ProductDetail = () => {
         }
     };
     const allImages = product ? [product.image, ...(product.gallery || [])].filter(Boolean) : [];
-    const activeImage = allImages.length > 0 ? optimizeImage(allImages[activeImageIndex] || allImages[0], 800) : null;
+    const activeImage = allImages.length > 0 ? optimizeImage(allImages[activeImageIndex] || allImages[0], lowData ? 400 : 800, lowData) : null;
 
     return (
         <div className="min-h-screen bg-slate-50/70 font-sans pb-40">
@@ -323,7 +327,7 @@ const ProductDetail = () => {
                             className="w-full py-3.5 bg-success-600 text-white rounded-xl font-black text-sm active:bg-success-700 transition-colors shadow-[0_4px_14px_rgba(16,185,129,0.3)]"
                             onClick={() => handleAdd(product)}
                         >
-                            Add to Cart
+                            {t('Add to cart')}
                         </button>
                     )}
                 </div>

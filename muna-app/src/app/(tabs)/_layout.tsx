@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import { Platform, StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Home, Search, ShoppingBag, UserRound } from 'lucide-react-native';
@@ -6,6 +7,7 @@ import { useCart } from '@/context/CartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function TabLayout() {
+    const { t } = usePreferences();
   const { cartItems } = useCart();
   const insets = useSafeAreaInsets();
   const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
@@ -31,7 +33,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: t('Home'),
           tabBarIcon: ({ color, size, focused }) => (
             <Home size={size} color={color} fill={focused ? '#fef3c7' : 'none'} strokeWidth={2.2} />
           ),
@@ -40,14 +42,14 @@ export default function TabLayout() {
       <Tabs.Screen
         name="search"
         options={{
-          title: 'Search',
+          title: t('Search'),
           tabBarIcon: ({ color, size }) => <Search size={size} color={color} strokeWidth={2.2} />,
         }}
       />
       <Tabs.Screen
         name="cart"
         options={{
-          title: 'Cart',
+          title: t('Cart'),
           tabBarBadge: cartCount > 0 ? Math.min(cartCount, 99) : undefined,
           tabBarIcon: ({ color, size, focused }) => (
             <ShoppingBag
@@ -62,7 +64,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Account',
+          title: t('Account'),
           tabBarIcon: ({ color, size, focused }) => (
             <UserRound
               size={size}

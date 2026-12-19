@@ -1,3 +1,5 @@
+import { useSuggestions } from '@/hooks/useShoppingHistory';
+import { usePreferences } from '@/hooks/usePreferences';
 import React, { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View, TouchableOpacity, Text } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -43,6 +45,8 @@ export default function HomeScreen() {
   const { cartItems, getTotal } = useCart();
   const { user } = useAuth();
   const { destination: userLocation, ready: locationReady } = useDestination(true);
+  const { frequent, recent, clear } = useSuggestions(userLocation);
+  const { t, lowData, ready: preferencesReady } = usePreferences();
   const [activeCategory, setActiveCategory] = useState('All');
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [showLocationModal, setShowLocationModal] = useState(false);
@@ -82,7 +86,7 @@ export default function HomeScreen() {
   });
 
   const { data: activeOrder = null, refetch: refetchActiveOrder } = useQuery({
-    queryKey: ['activeOrder'],
+    queryKey: ['activeOrder', user?._id],
     queryFn: async ({ signal }) => {
       if (!user) return null;
       try {
@@ -153,7 +157,7 @@ export default function HomeScreen() {
           contentContainerClassName="pb-4 w-full max-w-7xl mx-auto"
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          stickyHeaderIndices={[activeOrder ? 3 : 2]} // 0: Header, 1: Order(opt), 2: Banners, 3: Search
+          stickyHeaderIndices={[1]}
           bounces={false}
           overScrollMode="never"
           refreshControl={
@@ -172,6 +176,11 @@ export default function HomeScreen() {
           onPressLocation={() => setShowLocationModal(true)}
         />
 
+        {/* SEARCH (Sticky) */}
+        <View className="bg-white pt-1 pb-2 border-b border-slate-100 shadow-sm z-50" style={{ elevation: 50 }}>
+          <GlobalSearchBar />
+        </View>
+
         {/* ACTIVE ORDER TRACKER */}
         {activeOrder && (
           <View className="bg-amber-100/80 px-4 py-2 border-b border-amber-200/50 flex-row items-center justify-between">
@@ -180,57 +189,26 @@ export default function HomeScreen() {
                 <Navigation size={14} color="white" />
               </View>
               <View>
-                <Text className="text-[12px] font-black text-amber-950">Order is arriving!</Text>
-                <Text className="text-[9px] font-bold text-amber-700/80 uppercase tracking-widest">Track delivery 🛵</Text>
+                <Text className="text-[12px] font-black text-amber-950">{t('Order is arriving!')}</Text>
+                <Text className="text-[9px] font-bold text-amber-700/80 uppercase tracking-widest">{t('Track delivery')}</Text>
               </View>
             </View>
             <TouchableOpacity 
               onPress={() => router.push(`/orders`)}
               className="bg-amber-500 px-3 py-1.5 rounded-full shadow-sm"
             >
-              <Text className="text-white text-[10px] font-black tracking-wide">VIEW</Text>
+              <Text className="text-white text-[10px] font-black tracking-wide">{t('View')}</Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {/* BANNER CAROUSEL */}
-        <View className="bg-white pb-4">
-          <PromoBanners banners={topBanners} />
-        </View>
-
-        {/* SEARCH (Sticky) */}
-        <View className="bg-white pt-1 pb-2 border-b border-slate-100 shadow-sm z-50" style={{ elevation: 50 }}>
-          <GlobalSearchBar />
-        </View>
-
-          {/* BESTSELLERS */}
-          <View className="mt-2">
-            <Bestsellers featuredProducts={featuredProducts} />
-          </View>
-
-          {/* CURATED COLLECTIONS */}
-          <CuratedCollections featuredProducts={featuredProducts} />
-
-          {/* SHOP BY CATEGORY (Temporarily Hidden) */}
-          {/* 
-          <View className="mt-2">
-            <ShopByCategory
-              categoryList={categoryList}
-              activeCategory={activeCategory}
-              setActiveCategory={setActiveCategory}
-              showAllCategories={showAllCategories}
-              setShowAllCategories={setShowAllCategories}
-              userLocation={userLocation ?? null}
-            />
-          </View> 
-          */}
-
-          {/* QUICK DELIVERY */}
-          <View className="mt-2 bg-white">
-            <QuickDeliveryStores shops={sortedShops} />
-          </View>
-
-          {/* ALL STORES */}
+        {preferencesReady && <PromoBanners banners={lowData ? topBanners.slice(0, 1) : topBanners} />}
+            <ShopByCategory categoryList={categoryList} activeCategory={activeCategory}
+              setActiveCategory={setActiveCategory} showAllCategories={showAllCategories}
+              setShowAllCategories={setShowAllCategories} userLocation={userLocation ?? null} />
+            <Bestsellers title={t('Frequently Ordered')} featuredProducts={frequent}/>
+            <Bestsellers title={t('Popular Near You')} featuredProducts={featuredProducts}/>
+              {/* ALL STORES */}
           <View className="mt-2 bg-white pt-4">
             <StoreListing
               sortedShops={sortedShops}
@@ -243,7 +221,13 @@ export default function HomeScreen() {
             />
           </View>
           
-          {/* CTA & FOOTER */}
+        <Bestsellers title={t('Recently Viewed')} featuredProducts={recent} onClear={clear}/>
+            <DailyMarketBanner />
+            {!lowData && preferencesReady && <>
+              <QuickDeliveryStores shops={sortedShops} />
+              <CuratedCollections featuredProducts={featuredProducts} />
+            </>}
+              {/* CTA & FOOTER */}
           <View className="mt-2 bg-slate-50">
             <BecomeSellerCTA />
             <HowItWorks />

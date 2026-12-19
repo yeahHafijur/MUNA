@@ -1,3 +1,4 @@
+import { usePreferences } from '@/hooks/usePreferences';
 import React, { useState, useCallback, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Modal, TextInput, Platform, Alert, Linking, ActivityIndicator, FlatList, Image } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -18,6 +19,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function VendorOrders() {
     const { user } = useAuth();
+    const { sound, update, t } = usePreferences();
     const router = useRouter();
     const queryClient = useQueryClient();
 
@@ -67,7 +69,7 @@ export default function VendorOrders() {
 
         // Optimistic update
         if (newStatus !== 'delivered') {
-            queryClient.setQueryData(['vendor-orders'], (prev: any) => {
+            queryClient.setQueryData(['vendor-orders', user?._id], (prev: any) => {
                 if (!prev) return [];
                 return prev.map((order: any) => order._id === orderId ? { ...order, status: newStatus } : order);
             });
@@ -189,7 +191,11 @@ export default function VendorOrders() {
                     <TouchableOpacity onPress={() => router.push('/vendor')} className="w-10 h-10 rounded-full bg-slate-50 border border-slate-100 items-center justify-center">
                         <ArrowLeft size={18} color="#475569" />
                     </TouchableOpacity>
-                    <Text className="text-[18px] font-bold text-slate-900 tracking-tight">Manage Orders</Text>
+                    <Text className="flex-1 text-[18px] font-bold text-slate-900 tracking-tight">Manage Orders</Text>
+                    <TouchableOpacity accessibilityRole="switch" accessibilityState={{ checked: sound }}
+                        onPress={() => update({ sound: !sound })} className="bg-amber-50 rounded-xl p-3">
+                        <Text className="font-bold text-amber-900">{sound ? '🔔' : '🔕'} {t('Order sound')}</Text>
+                    </TouchableOpacity>
                 </View>
 
                 {/* Segmented Control */}

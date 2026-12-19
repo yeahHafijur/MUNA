@@ -1,3 +1,6 @@
+import ShopByCategory from '../components/home/ShopByCategory';
+import { useSuggestions } from '../hooks/useShoppingHistory';
+import { usePreferences } from '../hooks/usePreferences';
 import { useDestination } from '../hooks/useDestination';
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -33,6 +36,8 @@ const Home = () => {
     const navigate = useNavigate();
 
     const { destination: userLocation } = useDestination(true);
+    const { frequent, recent, clear } = useSuggestions(userLocation);
+    const { t, lowData, ready: preferencesReady } = usePreferences();
     const [activeCategory, setActiveCategory] = useState('All');
     // eslint-disable-next-line no-unused-vars
     const [searchQuery, setSearchQuery] = useState('');
@@ -101,7 +106,7 @@ const Home = () => {
             const cats = new Set(safeShops.map(s => storeCategory(s.category)));
             return [{ name: 'All' }, ...Array.from(cats).sort().map(c => ({ name: c }))];
         }
-        return [{ name: 'All' }, ...[...categories].sort((a, b) => a.sortOrder - b.sortOrder)];
+        return [{ name: 'All' }, ...categories.filter(item => item.name !== 'All').sort((a, b) => a.sortOrder - b.sortOrder)];
     }, [safeShops, dbCategories]);
 
     const sortedShops = useMemo(() => {
@@ -132,7 +137,7 @@ const Home = () => {
         }
 
         if (activeCategory !== 'All') {
-            list = list.filter(s => (storeCategory(s.category)) === activeCategory);
+            list = list.filter(s => (storeCategory(s.category)) === storeCategory(activeCategory));
         }
 
         return list.sort((a, b) => {
@@ -163,66 +168,32 @@ const Home = () => {
                                 </svg>
                             </div>
                             <div className="min-w-0">
-                                <span className="block text-[12px] font-black text-amber-950 leading-none">Order is arriving!</span>
-                                <span className="block text-[9px] font-bold text-amber-700/80 uppercase tracking-widest mt-0.5">Track delivery</span>
+                                <span className="block text-[12px] font-black text-amber-950 leading-none">{t('Order is arriving!')}</span>
+                                <span className="block text-[9px] font-bold text-amber-700/80 uppercase tracking-widest mt-0.5">{t('Track delivery')}</span>
                             </div>
                         </div>
                         <button
                             onClick={() => navigate('/profile/orders')}
                             className="bg-amber-500 px-3 py-1.5 rounded-full text-white text-[10px] font-black tracking-wide shadow-sm active:scale-95 transition-transform shrink-0"
                         >
-                            VIEW
+                            {t('View')}
                         </button>
                     </div>
                 )}
 
                 <div className="w-full max-w-7xl mx-auto flex flex-col">
                     
-                    {/* ═══ SECTION: BANNER CAROUSEL ═══ */}
-                    <section className="bg-white pb-4">
-                        <PromoBanners banners={topBanners} />
-                        <DailyMarketBanner navigate={navigate} />
-                    </section>
-
                     {/* ═══ SECTION: SEARCH ═══ */}
                     <section className="bg-white pt-1 pb-2 border-b border-slate-100 shadow-sm sticky top-0 z-50">
                         <GlobalSearchBar navigate={navigate} />
                     </section>
 
-                    {/* ═══ SECTION: BESTSELLERS ═══ */}
-                    <section className="mt-2">
-                        <Bestsellers 
-                            featuredProducts={safeFeaturedProducts} 
-                            navigate={navigate} 
-                        />
-                    </section>
-
-                    {/* ═══ SECTION: CURATED COLLECTIONS ═══ */}
-                    <CuratedCollections featuredProducts={safeFeaturedProducts} />
-                    
-                    {/* ═══ SECTION: SHOP BY CATEGORY (Temporarily Hidden) ═══ */}
-                    {/* 
-                    <section className="mt-2">
-                        <ShopByCategory 
-                            categoryList={categoryList}
-                            activeCategory={activeCategory}
-                            setActiveCategory={setActiveCategory}
-                            setShowAllCategories={setShowAllCategories}
-                        />
-                    </section>
-                    */}
-                    
-                    {/* ═══ SECTION: QUICK DELIVERY ═══ */}
-                    <section className="mt-2 bg-white border-y border-slate-100/80 shadow-[0_1px_4px_rgba(0,0,0,0.02)]">
-                        <QuickDeliveryStores shops={sortedShops} />
-                    </section>
-                    
-                    {/* ═══ SECTION: MID BANNER ═══ */}
-                    <section className="mt-2">
-                        <MidPageBanner banners={midBanners} navigate={navigate} />
-                    </section>
-                    
-                    {/* ═══ SECTION: ALL STORES ═══ */}
+                    {preferencesReady && <PromoBanners banners={lowData ? topBanners.slice(0, 1) : topBanners} />}
+                        <ShopByCategory categoryList={categoryList} activeCategory={activeCategory}
+                            setActiveCategory={setActiveCategory} setShowAllCategories={setShowAllCategories} />
+                        <Bestsellers title={t('Frequently Ordered')} featuredProducts={frequent} />
+                        <Bestsellers title={t('Popular Near You')} featuredProducts={safeFeaturedProducts} />
+                        {/* ═══ SECTION: ALL STORES ═══ */}
                     <section className="mt-4 bg-white border-t border-slate-100 pt-4">
                         <StoreListing 
                             sortedShops={sortedShops}
@@ -236,7 +207,14 @@ const Home = () => {
                         />
                     </section>
                     
-                    {/* ═══ SECTION: CTA & FOOTER ═══ */}
+                    <Bestsellers title={t('Recently Viewed')} featuredProducts={recent} onClear={clear} />
+                        <DailyMarketBanner navigate={navigate} />
+                        {preferencesReady && !lowData && <>
+                            <MidPageBanner banners={midBanners} navigate={navigate} />
+                            <QuickDeliveryStores shops={sortedShops} />
+                            <CuratedCollections featuredProducts={safeFeaturedProducts} />
+                        </>}
+                        {/* ═══ SECTION: CTA & FOOTER ═══ */}
                     <section className="mt-6 bg-slate-50 border-t border-slate-100">
                         <BecomeSellerCTA navigate={navigate} />
                         <HowItWorks />

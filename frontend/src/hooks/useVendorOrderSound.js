@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { usePreferences } from './usePreferences';
+import { useEffect, useRef } from "react";
 
 function ring(context) {
   if (!context || context.state !== "running") return;
@@ -22,32 +23,45 @@ function ring(context) {
 }
 
 export function useVendorOrderSound(pending) {
-  const [enabled, setEnabled] = useState(false);
+  const { sound: enabled, update } = usePreferences();
   const audio = useRef(null);
-  const previous = useRef(null);
+  const pendingNow = Number(pending) > 0;
   useEffect(() => {
-    if (enabled && previous.current != null && pending > previous.current)
-      ring(audio.current);
-    if (pending != null) previous.current = pending;
-  }, [enabled, pending]);
-  useEffect(
-    () => () => {
-      audio.current?.close().catch(() => {});
-      audio.current = null;
-    },
-    [],
-  );
+    if (!enabled) return;
+    // A remembered preference still needs a fresh browser gesture after reload.
+    const unlock = () => {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio || audio.current?.state === 'running') return;
+      audio.current ||= new Audio();
+      audio.current.resume().then(() => {
+        if (pendingNow) ring(audio.current);
+      }).catch(() => {});
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    if (pendingNow) ring(audio.current);
+    const timer = pendingNow ? setInterval(() => ring(audio.current), 6500) : null;
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      clearInterval(timer);
+    };
+  }, [enabled, pendingNow]);
+  useEffect(() => () => {
+    audio.current?.close().catch(() => {});
+    audio.current = null;
+  }, []);
   const toggle = async () => {
     if (enabled) {
-      setEnabled(false);
+      update({ sound: false });
       return;
     }
     const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!Audio) throw new Error("Sound alerts are unavailable in this browser");
+    if (!Audio) throw new Error('Sound alerts are unavailable in this browser');
     audio.current ||= new Audio();
     await audio.current.resume();
-    ring(audio.current);
-    setEnabled(true);
+    if (!pendingNow) ring(audio.current);
+    update({ sound: true });
   };
   return { enabled, toggle };
 }

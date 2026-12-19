@@ -1,30 +1,32 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import { Banknote, Receipt } from 'lucide-react';
 import { money } from '../../utils/shopping';
 export default function CartSummary({ quote, refreshing }) {
+    const { t } = usePreferences();
     return (
         <aside className="checkout-aside">
-            <h2><span><Receipt size={17} /></span>Order summary</h2>
+            <h2><span><Receipt size={17} /></span>{t('Order summary')}</h2>
             <div className="checkout-bill">
                 <div>
-                    <span>Items total</span>
+                    <span>{t('Items subtotal')}</span>
                     <strong>
                         {refreshing || !quote ? '—' : money(quote.subtotal)}
                     </strong>
                 </div>
                 <div>
-                    <span>Delivery</span>
+                    <span>{t('Delivery')}</span>
                     <strong>
                         {refreshing
                             ? '—'
                             : quote?.deliveryFee == null
-                              ? quote?.deliveryError ? 'Unavailable' : 'Choose address'
+                              ? quote?.deliveryError ? 'Unavailable' : t('Choose address')
                               : quote.deliveryFee === 0
-                                ? 'Free'
+                                ? t('Free')
                                 : money(quote.deliveryFee)}
                     </strong>
                 </div>
                 <div className="checkout-total">
-                    <span>To pay</span>
+                    <span>{t('To pay')}</span>
                     <strong>
                         {refreshing || quote?.total == null
                             ? '—'
@@ -35,7 +37,7 @@ export default function CartSummary({ quote, refreshing }) {
             <CartNotices quote={quote} />
             <p className="checkout-payment">
                 <Banknote size={18} />
-                Cash on delivery
+                {t('Cash on delivery')}
             </p>
         </aside>
     );

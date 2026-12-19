@@ -1,3 +1,4 @@
+import { usePreferences } from '../../hooks/usePreferences';
 import React, { useState, useRef } from 'react';
 import { BackHandler, View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, TextInput, Modal } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -19,6 +20,7 @@ export default function CartScreen() {
 }
 
 function Checkout() {
+    const { t } = usePreferences();
     const router = useRouter();
     const { cartItems, cartShopId, getTotal, clearCart, updateQuantity, removeFromCart } = useCart();
     const { user, token, login } = useAuth();
@@ -155,11 +157,11 @@ function Checkout() {
     };
 
     const actionDisabled = loading || (delivery && (!ready || quote.isFetching));
-    const actionLabel = !delivery ? 'Continue to delivery'
-        : quote.isFetching ? 'Checking…'
-        : !gpsLocation ? 'Choose address'
-        : !locationReady ? 'Change address'
-        : user ? 'Place order' : 'Sign in to order';
+    const actionLabel = !delivery ? t('Continue to delivery')
+        : quote.isFetching ? t('Checking…')
+        : !gpsLocation ? t('Choose address')
+        : !locationReady ? t('Change address')
+        : user ? t('Place order') : t('Sign in to order');
 
     if (cartItems.length === 0) {
         return (
@@ -167,7 +169,7 @@ function Checkout() {
                 <View className="w-32 h-32 bg-emerald-50 rounded-full items-center justify-center mb-6 border-8 border-emerald-100/50">
                     <ShoppingBag size={48} color="#10b981" strokeWidth={1.5} />
                 </View>
-                <Text className="text-[22px] font-black text-slate-900 mb-2 text-center tracking-tight">Your cart is empty</Text>
+                <Text className="text-[22px] font-black text-slate-900 mb-2 text-center tracking-tight">{t('Your cart is empty')}</Text>
                 <Text className="text-[14px] font-semibold text-slate-500 mb-8 text-center leading-relaxed max-w-[250px]">
                     Looks like you haven't added anything to your cart yet.
                 </Text>
@@ -189,9 +191,9 @@ function Checkout() {
                     onPress={() => delivery ? setDelivery(false) : router.back()} className="p-1">
                     <ArrowLeft size={24} color="#0f172a" />
                 </TouchableOpacity>
-                <Text className="flex-1 text-[18px] font-black text-slate-900">{delivery ? 'Delivery & payment' : 'Your cart'}</Text>
+                <Text className="flex-1 text-[18px] font-black text-slate-900">{delivery ? t('Delivery & payment') : t('Your cart')}</Text>
                 <Text className="rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-900">
-                    Step {delivery ? 2 : 1} of 2
+                    {t(delivery ? 'Step 2 of 2' : 'Step 1 of 2')}
                 </Text>
             </View>
 
@@ -215,28 +217,28 @@ function Checkout() {
                         <View className="bg-white rounded-2xl p-4 mb-4 gap-3 border border-slate-200">
                             <View className="flex-row items-center gap-2">
                                 <View className="bg-amber-50 rounded-xl p-2"><Users size={17} color="#a35a00" /></View>
-                                <Text className="flex-1 text-base font-bold text-slate-900">Who will receive the order?</Text>
+                                <Text className="flex-1 text-base font-bold text-slate-900">{t('Who will receive the order?')}</Text>
                             </View>
                             <View className="flex-row gap-2">
                                 {[false, true].map(value => (
                                     <TouchableOpacity key={String(value)} disabled={loading} accessibilityRole="radio"
                                         accessibilityState={{ checked: other === value }} onPress={() => setOther(value)}
                                         className={other === value ? 'flex-1 items-center rounded-xl bg-emerald-50 border border-emerald-600 py-3' : 'flex-1 items-center rounded-xl border border-slate-200 py-3'}>
-                                        <Text className="font-semibold">{value ? 'Someone else' : 'Myself'}</Text>
+                                        <Text className="font-semibold">{t(value ? 'Someone else' : 'Myself')}</Text>
                                     </TouchableOpacity>
                                 ))}
                             </View>
                             {other && <>
-                                <TextInput className="bg-slate-50 rounded-xl p-3" placeholder="Recipient name" maxLength={80}
+                                <TextInput className="bg-slate-50 rounded-xl p-3" placeholder={t('Recipient name')} maxLength={80}
                                     editable={!loading} value={recipientName} onChangeText={setRecipientName} />
-                                <TextInput className="bg-slate-50 rounded-xl p-3" placeholder="Recipient mobile number" maxLength={10}
+                                <TextInput className="bg-slate-50 rounded-xl p-3" placeholder={t('Recipient mobile number')} maxLength={10}
                                     editable={!loading} keyboardType="phone-pad" value={recipientPhone} onChangeText={v => setRecipientPhone(v.replace(/\D/g, ''))} />
                                 <Text className="text-slate-600">The vendor can call the recipient. Share the delivery OTP from My Orders when the order arrives.</Text>
                             </>}
                             <TouchableOpacity onPress={() => setNoteOpen(!noteOpen)} accessibilityRole="button"
                                 accessibilityState={{ expanded: noteOpen }} className="border-t border-slate-100 pt-3 flex-row items-center gap-2">
                                 <MessageSquare size={16} color="#146342" />
-                                <Text className="flex-1 font-semibold text-emerald-800">{instructions.trim() ? 'Edit delivery note' : 'Add delivery note'}</Text>
+                                <Text className="flex-1 font-semibold text-emerald-800">{instructions.trim() ? t('Edit delivery note') : t('Add delivery note')}</Text>
                                 <ChevronDown size={18} color="#146342" style={{ transform: [{ rotate: noteOpen ? '180deg' : '0deg' }] }} />
                             </TouchableOpacity>
                             {noteOpen && <TextInput editable={!loading}
@@ -254,7 +256,7 @@ function Checkout() {
                         <CartSummary
                             cartTotal={getTotal()}
                             deliveryFee={deliveryFee}
-                            pendingLabel={!gpsLocation ? 'Choose address' : quote.isError ? 'Unavailable' : 'Checking…'}
+                            pendingLabel={!gpsLocation ? t('Choose address') : quote.isError ? 'Unavailable' : t('Checking…')}
                         />
                     </>
                 )}
@@ -263,7 +265,7 @@ function Checkout() {
             {/* Bottom Checkout Bar */}
             <View className="absolute bottom-0 left-0 right-0 bg-white border-t border-slate-100 p-4 shadow-lg flex-row items-center justify-between pb-8">
                 <View>
-                    <Text className="text-[12px] font-semibold text-slate-500 mb-0.5">{delivery && locationReady ? 'Cash on delivery' : 'Items subtotal'}</Text>
+                    <Text className="text-[12px] font-semibold text-slate-500 mb-0.5">{delivery && locationReady ? t('Cash on delivery') : t('Items subtotal')}</Text>
                     <Text className="text-[20px] font-black text-slate-900 leading-none">
                         ₹{Number((getTotal() + (delivery ? deliveryFee ?? 0 : 0)).toFixed(2))}
                     </Text>
@@ -323,7 +325,7 @@ function Checkout() {
                                 disabled={savingPhone}
                                 className="flex-1 py-4 bg-slate-100 rounded-xl items-center"
                             >
-                                <Text className="text-slate-600 font-bold text-[15px]">Cancel</Text>
+                                <Text className="text-slate-600 font-bold text-[15px]">{t('Cancel')}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={handleSavePhone}

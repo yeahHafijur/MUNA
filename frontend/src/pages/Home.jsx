@@ -22,7 +22,6 @@ import HowItWorks from '../components/home/HowItWorks';
 import HomeFooter from '../components/home/HomeFooter';
 import AllCategoriesModal from '../components/home/AllCategoriesModal';
 import LocationPickerModal from '../components/home/LocationPickerModal';
-import MidPageBanner from '../components/home/MidPageBanner';
 
 const IconCart = () => (
     <svg fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6">
@@ -72,10 +71,6 @@ const Home = () => {
         queryFn: () => fetch('/api/shop-categories', { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); }),
     });
 
-    const { data: banners = [] } = useQuery({
-        queryKey: ['banners'],
-        queryFn: () => fetch('/api/banners', { credentials: 'include' }).then(r => { if (!r.ok) throw new Error('Could not load data'); return r.json(); }),
-    });
 
     const { data: activeOrder = null } = useQuery({
         queryKey: ['activeOrder', user?._id],
@@ -93,8 +88,6 @@ const Home = () => {
         refetchInterval: 30000,
     });
 
-    const topBanners = useMemo(() => (Array.isArray(banners) ? banners : []).filter(b => b.position === 'top'), [banners]);
-    const midBanners = useMemo(() => (Array.isArray(banners) ? banners : []).filter(b => b.position === 'mid'), [banners]);
 
     const safeShops = useMemo(() => (Array.isArray(shops) ? shops : []), [shops]);
     const safeFeaturedProducts = useMemo(() => (Array.isArray(featuredProducts) ? featuredProducts : []), [featuredProducts]);
@@ -188,7 +181,7 @@ const Home = () => {
                         <GlobalSearchBar navigate={navigate} />
                     </section>
 
-                    {preferencesReady && <PromoBanners banners={lowData ? topBanners.slice(0, 1) : topBanners} />}
+                    {preferencesReady && <PromoBanners />}
                         <Bestsellers title={t('Popular Near You')} featuredProducts={safeFeaturedProducts} />
                         <ShopByCategory categoryList={categoryList} activeCategory={activeCategory}
                             setActiveCategory={setActiveCategory} setShowAllCategories={setShowAllCategories} />
@@ -210,7 +203,6 @@ const Home = () => {
                     <Bestsellers title={t('Recently Viewed')} featuredProducts={recent} onClear={clear} />
                         <DailyMarketBanner navigate={navigate} />
                         {preferencesReady && !lowData && <>
-                            <MidPageBanner banners={midBanners} navigate={navigate} />
                             <QuickDeliveryStores shops={sortedShops} />
                             <CuratedCollections featuredProducts={safeFeaturedProducts} />
                         </>}

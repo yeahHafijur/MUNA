@@ -80,10 +80,6 @@ export default function HomeScreen() {
     queryFn: async ({ signal }) => (await api.get('/api/shop-categories', { signal })).data,
   });
 
-  const { data: banners = [], refetch: refetchBanners } = useQuery({
-    queryKey: ['banners'],
-    queryFn: async ({ signal }) => (await api.get('/api/banners', { signal })).data,
-  });
 
   const { data: activeOrder = null, refetch: refetchActiveOrder } = useQuery({
     queryKey: ['activeOrder', user?._id],
@@ -103,11 +99,11 @@ export default function HomeScreen() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refetchShops(), refetchProducts(), refetchCategories(), refetchBanners(), refetchActiveOrder()]);
+      await Promise.all([refetchShops(), refetchProducts(), refetchCategories(), refetchActiveOrder()]);
     } finally {
       setRefreshing(false);
     }
-  }, [refetchShops, refetchProducts, refetchCategories, refetchBanners, refetchActiveOrder]);
+  }, [refetchShops, refetchProducts, refetchCategories, refetchActiveOrder]);
 
   const categoryList = useMemo(() => {
     if (!dbCategories.length) return defaultCategories;
@@ -142,10 +138,6 @@ export default function HomeScreen() {
       });
   }, [shops, activeCategory, userLocation]);
 
-  const topBanners = useMemo(() => {
-    const positioned = banners.filter((banner: any) => banner.position === 'top');
-    return positioned.length ? positioned : banners;
-  }, [banners]);
 
   return (
     <View className="flex-1 bg-amber-400">
@@ -202,7 +194,7 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {preferencesReady && <PromoBanners banners={lowData ? topBanners.slice(0, 1) : topBanners} />}
+        {preferencesReady && <PromoBanners />}
             <Bestsellers title={t('Popular Near You')} featuredProducts={featuredProducts}/>
             <ShopByCategory categoryList={categoryList} activeCategory={activeCategory}
               setShowAllCategories={setShowAllCategories} userLocation={userLocation ?? null} />

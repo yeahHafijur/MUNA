@@ -1,14 +1,8 @@
 import { useRouter } from 'expo-router';
-import { getImageUrl } from '@/utils/format';
 import { usePreferences } from '../../hooks/usePreferences';
 import React, { memo, useState } from 'react';
 import { ScrollView, Text, View, Pressable, Dimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { Image } from 'expo-image';
-import * as Linking from 'expo-linking';
-
-interface PromoBannersProps {
-  banners?: any[];
-}
 
 const { width } = Dimensions.get('window');
 const BANNER_WIDTH = width - 32; // 16px padding on each side
@@ -19,12 +13,9 @@ const campaigns = [
   { category: 'Bakery', lines: 'Tea time\ntreats', image: require('../../../assets/images/muna-bakery.jpg') },
 ];
 
-const PromoBanners: React.FC<PromoBannersProps> = ({ banners }) => {
-  const { lowData, t } = usePreferences();
+const PromoBanners = () => {
+  const { t } = usePreferences();
   const router = useRouter();
-  const promos = banners || [];
-  const local = lowData ? campaigns.slice(0, promos.length ? 0 : 1) : campaigns;
-  const slides = [...promos, ...local];
   const [activeIndex, setActiveIndex] = useState(0);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -45,23 +36,7 @@ const PromoBanners: React.FC<PromoBannersProps> = ({ banners }) => {
         onScroll={handleScroll}
         scrollEventThrottle={16}
       >
-        {promos.map(b => (
-            <Pressable
-              key={b._id}
-              onPress={() => {
-                if (!b.link) return;
-                const url = String(b.link).trim();
-                const scheme = url.split('://')[0].toLowerCase();
-                if (scheme === 'http' || scheme === 'https' || scheme === 'munaapp') {
-                  Linking.openURL(url);
-                }
-              }}
-              style={{ width: BANNER_WIDTH, height: BANNER_HEIGHT }}
-              className="rounded-[20px] overflow-hidden shadow-sm relative bg-slate-100">
-              <Image source={{ uri: getImageUrl(b.image, lowData, 480) || undefined }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-            </Pressable>
-        ))}
-        {local.map(({ category, lines, image }) => {
+        {campaigns.map(({ category, lines, image }) => {
           const dark = category === 'Restaurant';
           const color = dark ? '#fff7dc' : '#063d30';
           return (
@@ -82,9 +57,9 @@ const PromoBanners: React.FC<PromoBannersProps> = ({ banners }) => {
       </ScrollView>
 
       {/* Scroll Indicators */}
-      {slides.length > 1 && (
+      {campaigns.length > 1 && (
         <View className="flex-row items-center justify-center gap-1.5 mt-3.5">
-          {slides.map((_, i) => (
+          {campaigns.map((_, i) => (
             <View
               key={i}
               className={`rounded-full transition-all duration-300 ${

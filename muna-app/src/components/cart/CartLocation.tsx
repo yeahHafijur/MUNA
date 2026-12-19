@@ -1,4 +1,5 @@
 import React from 'react';
+import { useCart } from '@/context/CartContext';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { MapPin } from 'lucide-react-native';
 import type { Destination } from '@/hooks/useDestination';
@@ -15,6 +16,7 @@ type Props = {
 };
 
 export default function CartLocation({ visible, setVisible, destination, busy, quoting, error, retry }: Props) {
+    const { cartShopId } = useCart();
     return (
         <View className="bg-white rounded-2xl p-4 mb-4 gap-3 border border-slate-200">
             <View className="flex-row gap-2 items-center">
@@ -31,7 +33,7 @@ export default function CartLocation({ visible, setVisible, destination, busy, q
             {quoting && <Text>Checking delivery…</Text>}
             {!!error && <Text className="text-red-700">{error}</Text>}
             {!!error && <Text className="font-bold text-emerald-800" onPress={retry}>Retry delivery check</Text>}
-            <LocationPickerModal visible={visible} onClose={() => setVisible(false)} />
+            <LocationPickerModal shopId={cartShopId} visible={visible} onClose={() => setVisible(false)} />
         </View>
     );
 }

@@ -312,7 +312,7 @@ function Checkout() {
     };
     return (
         <CartFrame shopId={cartShopId} shopName={quote?.shop?.name}>
-            <LocationPickerModal visible={picker} onClose={() => setPicker(false)} />
+            <LocationPickerModal shopId={cartShopId} visible={picker} onClose={() => setPicker(false)} />
             <div className="checkout-scroll">
                 <form
                     id="checkout-form"

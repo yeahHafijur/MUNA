@@ -152,6 +152,18 @@ describe('Cart and search workspace', { concurrency: false }, () => {
         });
         try {
             const search = async q => (await request('/api/search/places?q=' + encodeURIComponent(q))).body;
+            const reverse = '/api/search/places/reverse';
+            const villagePin = { lat: 26.634141, lng: 92.057129 };
+            const near = await request(reverse, villagePin);
+            assert.match(near.body.area, /Near Local grocery.*Ranipukhuri/);
+            assert.equal(near.body.inRange, true);
+            assert.equal(near.headers.get('cache-control'), 'no-store');
+            const town = await request(reverse, { lat: 24.82733, lng: 92.79787, shopId: shop.id });
+            assert.match(town.body.area, /Silchar.*Assam/);
+            assert.equal(town.body.inRange, false);
+            assert.equal((await request(reverse, { lat: 99, lng: 0 })).status, 400);
+            assert.equal((await request(reverse, { lat: 0, lng: 0 })).body.area, null);
+            assert.deepEqual((await request('/api/search/places?local=1&q=Zztesttown')).body, []);
             const udalguri = await search('UDALGURI');
             assert.match(udalguri[0].label, /Udalguri, Assam/);
             assert.ok(Math.abs(udalguri[0].lat - 26.75) < 0.1);

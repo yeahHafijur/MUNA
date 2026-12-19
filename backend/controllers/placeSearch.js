@@ -41,7 +41,8 @@ module.exports = async function placeSearch(req, res) {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().replace(/\s+/g, ' ') : '';
     if (q.length < 3 || q.length > 100 || /@|\d{7}/.test(q) || !/[\p{L}\d]/u.test(q))
         return res.status(400).json({ message: 'Search by village, town or PIN code.' });
-    const key = q.toLowerCase();
+    const localOnly = req.query.local === '1';
+    const key = (localOnly ? 'local:' : 'all:') + q.toLowerCase();
     const hit = cache.get(key);
     if (hit && hit.until > Date.now()) return res.json(hit.rows);
 
@@ -50,7 +51,7 @@ module.exports = async function placeSearch(req, res) {
     const landmarks = shops.value || [];
     // Include a real local landmark even if the name has many matches elsewhere.
     const rows = [...places.slice(0, 3), ...landmarks, ...places.slice(3)].slice(0, 5);
-    if (!rows.length) {
+    if (!rows.length && !localOnly) {
         try {
             const remote = await externalPlaces(q);
             if (!remote) return res.status(429).json({ message: 'Please wait a moment before searching again.' });
@@ -65,4 +66,51 @@ module.exports = async function placeSearch(req, res) {
     if (cache.size >= 500) cache.delete(cache.keys().next().value);
     cache.set(key, { rows, until: Date.now() + (landmarks.length ? 60000 : 86400000) });
     return res.json(rows);
+};
+
+const { calculateDeliveryQuote } = require('../utils/delivery');
+
+async function inRange(point, shopId) {
+    if (shopId) {
+        const shop = await Shop.findById(shopId).select('location deliverySettings isActive archivedAt').lean();
+        if (!shop) return false;
+        try {
+            calculateDeliveryQuote(shop, point.lat, point.lng);
+            return true;
+        } catch (error) {
+            if (error.statusCode === 400) return false;
+            throw error;
+        }
+    }
+    const [match] = await Shop.aggregate([
+        { $geoNear: {
+            near: { type: 'Point', coordinates: [point.lng, point.lat] },
+            distanceField: 'km', distanceMultiplier: 0.001, spherical: true,
+            query: { isActive: true, archivedAt: null },
+        } },
+        { $match: { $expr: { $lte: ['$km', { $ifNull: ['$deliverySettings.maxRange', 5] }] } } },
+        { $limit: 1 }, { $project: { _id: 1 } },
+    ]).option({ maxTimeMS: 1200 });
+    return !!match;
+}
+
+// Coordinates stay in the POST body and are never forwarded to a geocoding service.
+module.exports.reverse = async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const { lat, lng, shopId } = req.body || {};
+    const point = coordinates(lat, lng);
+    if (!point || (shopId != null && (typeof shopId !== 'string' || !/^[a-f0-9]{24}$/i.test(shopId))))
+        return res.status(400).json({ message: 'Invalid delivery pin or shop.' });
+    const [area, nearby, coverage] = await Promise.allSettled([
+        indiaPlaces.nearest(point),
+        Shop.findOne({ isActive: true, archivedAt: null, 'location.coordinates': {
+            $near: { $geometry: { type: 'Point', coordinates: [point.lng, point.lat] }, $maxDistance: 250 },
+        } }).select('address name').maxTimeMS(1000).lean(),
+        inRange(point, shopId),
+    ]);
+    const shop = nearby.value;
+    res.json({
+        area: shop?.address ? 'Near ' + shop.name + ', ' + shop.address : area.value || null,
+        inRange: coverage.value ?? null,
+    });
 };

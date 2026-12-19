@@ -18,7 +18,7 @@ export function deliveryMap(point: Point, zoom: number, width: number, height: n
         }
     }
     function move(dx: number, dy: number) {
-        const lng = ((x + dx) / size * 360 + 360) % 360 - 180;
+        const lng = (((x + dx) / size * 360) % 360 + 360) % 360 - 180;
         const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + dy) / size))) * 180 / Math.PI;
         return { lat: clamp(lat, 85.0511), lng };
     }
@@ -30,4 +30,47 @@ export function parsePin(text: string) {
     if (!match) return null;
     const lat = Number(match[1]), lng = Number(match[2]);
     return Math.abs(lat) <= 85 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+
+
+// The camera moves opposite the drag. Rebase when touch count changes.
+export function mapGesture(point: Point, zoom: number, touches: {x: number; y: number}[]) {
+    const [a, b] = touches;
+    const span = b ? Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)) : 1;
+    const { move } = deliveryMap(point, zoom, 0, 0);
+    return (next: typeof touches) => {
+        const [c, d] = next;
+        const dx = b && d ? (a.x + b.x - c.x - d.x) / 2 : a.x - c.x;
+        const dy = b && d ? (a.y + b.y - c.y - d.y) / 2 : a.y - c.y;
+        const scale = b && d ? Math.max(1, Math.hypot(d.x - c.x, d.y - c.y)) / span : 1;
+        const level = Math.min(19, Math.max(3, zoom + Math.round(Math.log2(scale))));
+        return { ...move(dx, dy), zoom: level, moved: Math.hypot(dx, dy) > 4 || level !== zoom };
+    };
+}
+
+// Commit only after release. No reverse requests or address edits during a drag.
+export function startPan(point: Point, zoom: number, touches: {x: number; y: number}[]) {
+    let camera = { lat: point.lat, lng: point.lng, zoom };
+    let count = touches.length;
+    let gesture = mapGesture(point, zoom, touches);
+    let dragged = count > 1;
+    return {
+        update(next: typeof touches) {
+            if (!next.length) return camera;
+            if (next.length !== count) {
+                count = next.length;
+                dragged = true;
+                gesture = mapGesture(camera, camera.zoom, next);
+            }
+            const result = gesture(next);
+            if (result.moved || dragged) {
+                dragged = true;
+                camera = { lat: result.lat, lng: result.lng, zoom: result.zoom };
+            }
+            return camera;
+        },
+        finish(x: number, y: number) {
+            return dragged ? camera : { ...deliveryMap(point, zoom, 0, 0).move(x, y), zoom };
+        },
+    };
 }

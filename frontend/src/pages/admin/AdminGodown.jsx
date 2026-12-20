@@ -16,7 +16,9 @@ const labelClasses = "block text-xs font-bold text-gray-500 uppercase tracking-w
 const btnPrimaryClasses = "px-6 py-2.5 bg-amber-400 text-gray-900 rounded-lg text-sm font-bold active:scale-95 transition-transform shadow-sm hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed";
 
 const AdminGodown = () => {
-    const { token, user } = useAuth();
+    const { user } = useAuth();
+    const [needsLogin, setNeedsLogin] = useState(false);
+    const [saving, setSaving] = useState(false);
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
@@ -34,7 +36,7 @@ const AdminGodown = () => {
 
     useEffect(() => {
         if (user?.role !== 'super_admin') navigate('/');
-    }, [token, user, navigate]);
+    }, [user, navigate]);
 
     const { data: allGodownItems = [], isLoading, isError, refetch } = useQuery({
         queryKey: ['master-products'],
@@ -92,8 +94,43 @@ const AdminGodown = () => {
         setTempImageForCrop(null);
     };
 
+    // Keep the draft (including File objects) in this tab while the admin signs in.
+    const loginNotice = needsLogin && (
+        <div role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-950">
+            <p>We couldn’t verify your admin session. Sign in with the same admin account in a new tab, then return here and try again.</p>
+            {isGodownModalOpen && <p className="mt-1 font-semibold">Keep this tab open to retain your item and photos.</p>}
+            <a href="/login" target="_blank" rel="noopener noreferrer" className="inline-block mt-3 font-bold underline">
+                Sign in again ↗
+            </a>
+        </div>
+    );
+
+    async function writeItem(url, options) {
+        if (needsLogin) {
+            const session = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
+            if (!session.ok) {
+                toast.error('Could not verify your session. Sign in again and retry.');
+                return null;
+            }
+            const account = await session.json();
+            if (account.role !== 'super_admin' || account._id !== user?._id) {
+                toast.error('Please sign in with the original admin account.');
+                return null;
+            }
+        }
+        const response = await fetch(url, { ...options, credentials: 'include' });
+        if (response.status === 401) {
+            setNeedsLogin(true);
+            toast.error('Please sign in again to continue.');
+            return null;
+        }
+        setNeedsLogin(false);
+        return response;
+    }
+
     const handleGodownSubmit = async (e) => {
         e.preventDefault();
+        if (saving) return;
         const fd = new FormData();
         fd.append('name', godownFormData.name);
         fd.append('category', godownFormData.category);
@@ -108,8 +145,10 @@ const AdminGodown = () => {
             }
         });
         try {
+            setSaving(true);
             const url = editingGodownItem ? `/api/master-products/${editingGodownItem._id}` : '/api/master-products';
-            const res = await fetch(url, { credentials: 'include',  method: editingGodownItem ? 'PUT' : 'POST', body: fd });
+            const res = await writeItem(url, { method: editingGodownItem ? 'PUT' : 'POST', body: fd });
+            if (!res) return;
             if (res.ok) {
                 setGodownFormData({ name: '', category: '', price: '', quantity: '', image: null, imagePreview: '', gallery: [], galleryPreviews: [] });
                 setEditingGodownItem(null);
@@ -118,6 +157,7 @@ const AdminGodown = () => {
                 toast.success(editingGodownItem ? "Item updated!" : "Item added to godown!");
             } else { const d = await res.json(); toast.error(d.message || 'Failed'); }
         } catch { toast.error("Error saving item."); }
+        finally { setSaving(false); }
     };
 
     const handleGodownEditClick = (item) => {
@@ -129,7 +169,8 @@ const AdminGodown = () => {
     const handleDeleteGodownItem = async (id) => {
         if (!window.confirm("Delete this item from Godown?")) return;
         try {
-            const res = await fetch(`/api/master-products/${id}`, { method: 'DELETE' });
+            const res = await writeItem(`/api/master-products/${id}`, { method: 'DELETE' });
+            if (!res) return;
             if (res.ok) invalidateAdminWorkspace(queryClient, ['godown', 'catalog']);
             else { const d = await res.json(); toast.error(d.message || 'Failed'); }
         } catch { toast.error("Error deleting item."); }
@@ -156,6 +197,7 @@ const AdminGodown = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {!isGodownModalOpen && loginNotice}
                 {/* Search */}
                 <div className="p-4 pb-2">
                     <input type="text" placeholder="Search godown..." className={`${inputClasses} py-2`} value={godownSearchQuery} onChange={(e) => setGodownSearchQuery(e.target.value)} />
@@ -238,7 +280,8 @@ const AdminGodown = () => {
                                 </div>
                             </div>
                             <div className="pt-2">
-                                <button type="submit" className={`${btnPrimaryClasses} w-full py-3`}>{editingGodownItem ? 'Update Item' : 'Add to Godown'}</button>
+                                {loginNotice}
+                                <button type="submit" disabled={saving} className={`${btnPrimaryClasses} w-full py-3`}>{saving ? 'Saving…' : editingGodownItem ? 'Update Item' : 'Add to Godown'}</button>
                             </div>
                         </form>
                     </div>

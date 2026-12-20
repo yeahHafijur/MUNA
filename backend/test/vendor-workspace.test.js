@@ -475,6 +475,24 @@ describe("Connected vendor workspace", { concurrency: false }, () => {
     assert.equal((await ItemCategory.findById(category.id)).name, 'Dairy');
     assert.equal((await Product.findById(legacy.id)).category, 'Dairy');
   });
+  it("saves only the minimum order from the legacy Merchant Hub rules form", async () => {
+    const path = "/api/shops/" + shop.id;
+    const rates = { minimumCharge: 25, minimumDistance: 2, chargePerKm: 4, maxRange: 9 };
+    await Shop.updateOne({ _id: shop.id }, { $set: { deliverySettings: { ...rates, minOrderAmount: 50 } } });
+    const deliverySettings = { minOrderAmount: 2000, minimumCharge: 100, chargePerKm: 0, maxRange: 5 };
+    assert.equal((await request(other, path, "PUT", { deliverySettings })).status, 403);
+    assert.equal((await request(vendor, path, "PUT", {
+      deliverySettings: { ...deliverySettings, minOrderAmount: -1 },
+    })).status, 400);
+    const result = await request(vendor, path, "PUT", { deliverySettings });
+    assert.equal(result.status, 200);
+    const saved = await Shop.findById(shop.id);
+    for (const [key, value] of Object.entries({ ...rates, minOrderAmount: 2000 })) {
+      assert.equal(saved.deliverySettings[key], value);
+      assert.equal(result.body.deliverySettings[key], value);
+    }
+  });
+
   it("reserves per-shop delivery fees and range for super admins", async () => {
     const admin = await User.create({
       name: "Admin", email: "admin@example.invalid", phone: "9000000004", role: "super_admin",

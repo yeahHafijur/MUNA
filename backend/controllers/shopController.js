@@ -216,10 +216,19 @@ const updateShop = async (req, res) => {
           message: "Only an admin can change shop approval or suspension",
         });
     }
-    const delivery = req.body.deliverySettings;
+    let delivery = req.body.deliverySettings;
     if (delivery !== undefined) {
       if (!delivery || typeof delivery !== "object" || Array.isArray(delivery)) {
         return res.status(400).json({ message: "Invalid delivery settings" });
+      }
+      // Older Merchant Hub builds always submit all four controls together.
+      // Accept only the owner-editable field, even if admin rates changed meanwhile.
+      const legacyKeys = ["minOrderAmount", "minimumCharge", "chargePerKm", "maxRange"];
+      if (req.user.role === "vendor" && Object.keys(req.body).length === 1 &&
+          Object.keys(delivery).length === legacyKeys.length &&
+          legacyKeys.every(key => Object.hasOwn(delivery, key))) {
+        delivery = { minOrderAmount: delivery.minOrderAmount };
+        res.set("X-Muna-Ignored-Settings", "minimumCharge,chargePerKm,maxRange");
       }
       const fields = ["minOrderAmount", "minimumCharge", "minimumDistance", "chargePerKm", "maxRange"];
       for (const [key, value] of Object.entries(delivery)) {

@@ -1,3 +1,4 @@
+import { topBanners } from '@/utils/banners';
 import { useSuggestions } from '@/hooks/useShoppingHistory';
 import { usePreferences } from '@/hooks/usePreferences';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -74,6 +75,16 @@ export default function HomeScreen() {
     },
   });
 
+  const { data: banners = [], dataUpdatedAt: bannerVersion, refetch: refetchBanners } = useQuery({
+    queryKey: ['banners'],
+    queryFn: async ({ signal }) => (await api.get('/api/banners', { signal })).data,
+    select: topBanners,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
+    refetchInterval: 60000,
+    retry: 1,
+  });
+
   const { data: dbCategories = [], refetch: refetchCategories } = useQuery({
     queryKey: ['shop-categories'],
     queryFn: async ({ signal }) => (await api.get('/api/shop-categories', { signal })).data,
@@ -98,11 +109,11 @@ export default function HomeScreen() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refetchShops(), refetchProducts(), refetchCategories(), refetchActiveOrder()]);
+      await Promise.all([refetchShops(), refetchProducts(), refetchCategories(), refetchBanners(), refetchActiveOrder()]);
     } finally {
       setRefreshing(false);
     }
-  }, [refetchShops, refetchProducts, refetchCategories, refetchActiveOrder]);
+  }, [refetchShops, refetchProducts, refetchCategories, refetchBanners, refetchActiveOrder]);
 
   const categoryList = useMemo(() => {
     if (!dbCategories.length) return defaultCategories;
@@ -193,7 +204,7 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {preferencesReady && <PromoBanners />}
+        {preferencesReady && <PromoBanners banners={banners} version={bannerVersion} />}
             <Bestsellers title={t('Popular Near You')} featuredProducts={featuredProducts}/>
             <ShopByCategory categoryList={categoryList} activeCategory={activeCategory}
               setShowAllCategories={setShowAllCategories} userLocation={userLocation ?? null} />
